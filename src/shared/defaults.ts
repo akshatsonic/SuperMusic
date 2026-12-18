@@ -2,12 +2,26 @@ import type {
   DeepPartial,
   EqPresetId,
   ExtractedPalette,
+  KeybindSettings,
   ListeningStats,
   NowPlayingState,
   SuperMusicSettings,
   TenBandArray,
   VibeModeId,
 } from './types';
+
+export const DEFAULT_KEYBINDS: KeybindSettings = {
+  enabled: true,
+  shortcuts: {
+    toggleDrawer: { code: 'KeyM', shift: true },
+    toggleStage: { code: 'KeyF', shift: true },
+    toggleCinema: { code: 'KeyC', shift: true },
+    toggleVisualizer: { code: 'KeyV', shift: true },
+    togglePip: { code: 'KeyI', shift: true },
+    toggleCommandPalette: { code: 'KeyK', shift: true },
+    toggleHelp: { code: 'KeyH', shift: true },
+  },
+};
 
 export const EQ_BAND_FREQUENCIES = [
   32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000,
@@ -140,8 +154,10 @@ export const DEFAULT_SETTINGS: SuperMusicSettings = {
     hideUpgradePrompts: true,
     cinemaMode: false,
     cinemaMediaView: 'video',
+    cinemaArtistCollapsed: false,
   },
   stage: {
+    mediaView: 'cover',
     backgroundMode: 'beat-heat',
     beatReactivity: 1.25,
     heatSensitivity: 1.2,
@@ -162,12 +178,20 @@ export const DEFAULT_SETTINGS: SuperMusicSettings = {
   },
   utilities: {
     desktopNotifications: false,
+    onboardingCompleted: false,
+    language: 'auto',
+    reviewPrompt: {
+      dismissedOrRated: false,
+      snoozeUntil: null,
+      installedAt: 0,
+    },
     sleepTimer: {
       active: false,
       mode: 'minutes',
       endsAt: null,
       fadeOut: true,
     },
+    keybinds: structuredClone(DEFAULT_KEYBINDS),
   },
 };
 
@@ -252,9 +276,22 @@ export function mergeSettings(
     utilities: {
       ...base.utilities,
       ...(partial.utilities ?? {}),
+      reviewPrompt: {
+        ...base.utilities.reviewPrompt,
+        ...(partial.utilities?.reviewPrompt ?? {}),
+      },
       sleepTimer: {
         ...base.utilities.sleepTimer,
         ...(partial.utilities?.sleepTimer ?? {}),
+      },
+      keybinds: {
+        enabled:
+          partial.utilities?.keybinds?.enabled ?? base.utilities.keybinds.enabled,
+        shortcuts: {
+          ...base.utilities.keybinds.shortcuts,
+          ...((partial.utilities?.keybinds?.shortcuts as KeybindSettings['shortcuts']) ??
+            {}),
+        },
       },
     },
   };

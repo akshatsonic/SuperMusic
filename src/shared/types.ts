@@ -148,6 +148,7 @@ export interface PolishSettings {
   hideUpgradePrompts: boolean;
   cinemaMode: boolean;
   cinemaMediaView: 'video' | 'cover';
+  cinemaArtistCollapsed: boolean;
 }
 
 export type StageBackgroundMode =
@@ -169,6 +170,7 @@ export type StageLayoutMode = 'split' | 'flipped' | 'centered';
 export type StageArtworkStyle = 'glass' | 'vinyl' | 'minimal';
 
 export interface StageSettings {
+  mediaView: 'cover' | 'video';
   backgroundMode: StageBackgroundMode;
   beatReactivity: number;
   heatSensitivity: number;
@@ -188,9 +190,66 @@ export interface StageSettings {
   autoHideControls: boolean;
 }
 
+export type KeybindActionId =
+  | 'toggleDrawer'
+  | 'toggleStage'
+  | 'toggleCinema'
+  | 'toggleVisualizer'
+  | 'togglePip'
+  | 'toggleCommandPalette'
+  | 'toggleHelp';
+
+export interface KeyCombo {
+  code: string;
+  shift?: boolean;
+  ctrl?: boolean;
+  alt?: boolean;
+  meta?: boolean;
+}
+
+export interface KeybindSettings {
+  enabled: boolean;
+  shortcuts: Record<KeybindActionId, KeyCombo | null>;
+}
+
+export type LanguageSetting =
+  | 'auto'
+  | 'en'
+  | 'ar'
+  | 'tr'
+  | 'es'
+  | 'fr'
+  | 'de'
+  | 'pt_BR'
+  | 'ru'
+  | 'ja'
+  | 'ko'
+  | 'zh_CN'
+  | 'zh_TW'
+  | 'hi'
+  | 'id'
+  | 'it'
+  | 'pl'
+  | 'vi'
+  | 'uk'
+  | 'nl'
+  | 'th'
+  | 'fa'
+  | 'he';
+
+export interface ReviewPromptState {
+  dismissedOrRated: boolean;
+  snoozeUntil: number | null;
+  installedAt: number;
+}
+
 export interface UtilitiesSettings {
   desktopNotifications: boolean;
   sleepTimer: SleepTimerState;
+  onboardingCompleted: boolean;
+  language: LanguageSetting;
+  reviewPrompt: ReviewPromptState;
+  keybinds: KeybindSettings;
 }
 
 export interface SuperMusicSettings {
@@ -268,8 +327,9 @@ export type PlayerCommand =
   | 'repeat';
 
 export type RuntimeMessage =
-  | { type: 'OPEN_SIDE_PANEL' }
   | { type: 'OPEN_STAGE' }
+  | { type: 'OPEN_WELCOME_PAGE' }
+  | { type: 'START_TOUR' }
   | { type: 'FOCUS_YTM_TAB' }
   | { type: 'FETCH_IMAGE_DATA_URL'; url: string }
   | {

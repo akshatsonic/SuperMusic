@@ -71,7 +71,10 @@ export class ThemeManager {
       this.paletteStyleEl.id = PALETTE_STYLE_ID;
       document.head.appendChild(this.paletteStyleEl);
     }
-    this.paletteStyleEl.textContent = buildPaletteVarsCss(settings, palette);
+    const nextCss = buildPaletteVarsCss(settings, palette);
+    if (this.paletteStyleEl.textContent !== nextCss) {
+      this.paletteStyleEl.textContent = nextCss;
+    }
   }
 
   private applyAll(): void {
@@ -85,10 +88,10 @@ export class ThemeManager {
       this.themeStyleEl.id = THEME_STYLE_ID;
       document.head.appendChild(this.themeStyleEl);
     }
-    this.themeStyleEl.textContent = buildStructuralThemeCss(
-      settings,
-      playerUiState
-    );
+    const nextThemeCss = buildStructuralThemeCss(settings, playerUiState);
+    if (this.themeStyleEl.textContent !== nextThemeCss) {
+      this.themeStyleEl.textContent = nextThemeCss;
+    }
 
     if (settings.theme.customCssEnabled && settings.theme.customCss.trim()) {
       if (!this.customStyleEl) {

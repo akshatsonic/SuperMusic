@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Command, Search } from 'lucide-react';
 import { VIBE_PRESETS } from '../../shared/defaults';
+import { formatKeyCombo, getShortcutHint } from '../../shared/keybinds';
 import { sendRuntimeMessage, useSuperMusicStore } from '../../shared/store';
 import type {
   EqPresetId,
@@ -23,6 +24,7 @@ export function CommandPalette() {
   const setOpen = useSuperMusicStore((s) => s.setCommandPaletteOpen);
   const setStageOpen = useSuperMusicStore((s) => s.setStageOpen);
   const setPipOpen = useSuperMusicStore((s) => s.setPipOpen);
+  const setTourOpen = useSuperMusicStore((s) => s.setTourOpen);
   const openShareCard = useSuperMusicStore((s) => s.openShareCard);
   const updateTheme = useSuperMusicStore((s) => s.updateTheme);
   const updateVisualizer = useSuperMusicStore((s) => s.updateVisualizer);
@@ -31,6 +33,7 @@ export function CommandPalette() {
   const applyVibeMode = useSuperMusicStore((s) => s.applyVibeMode);
   const updatePolish = useSuperMusicStore((s) => s.updatePolish);
   const setSleepTimer = useSuperMusicStore((s) => s.setSleepTimer);
+  const keybinds = useSuperMusicStore((s) => s.settings.utilities.keybinds);
   const nowPlaying = useSuperMusicStore((s) => s.nowPlaying);
   const lyrics = useSuperMusicStore((s) => s.lyrics);
 
@@ -41,8 +44,22 @@ export function CommandPalette() {
   const actions = useMemo<CommandAction[]>(() => {
     const list: CommandAction[] = [
       {
+        id: 'help-tour',
+        label: `Show Quick Welcome Tour${getShortcutHint(keybinds, 'toggleHelp')}`,
+        category: 'Help',
+        keywords: 'tutorial guide onboarding help tour kids simple',
+        run: () => setTourOpen(true, 0),
+      },
+      {
+        id: 'help-welcome',
+        label: 'Open Full Welcome Guide Page',
+        category: 'Help',
+        keywords: 'welcome page guide shortcuts keybinds manual',
+        run: () => void sendRuntimeMessage({ type: 'OPEN_WELCOME_PAGE' }),
+      },
+      {
         id: 'stage-toggle',
-        label: 'Toggle Maximized Stage (Shift+F)',
+        label: `Toggle Big Lyrics Stage${getShortcutHint(keybinds, 'toggleStage')}`,
         category: 'Stage',
         keywords: 'fullscreen spotify lyrics stage maximize',
         run: () =>
@@ -50,8 +67,8 @@ export function CommandPalette() {
       },
       {
         id: 'hyper-island-toggle',
-        label: 'Toggle HyperOS Top Island (All Tabs)',
-        category: 'HyperOS Pill',
+        label: 'Toggle Top Mini-Bar (All Browser Tabs)',
+        category: 'Mini-Bar',
         keywords: 'hyperos island top center borderless pill bar floating tabs',
         run: () =>
           updatePolish({
@@ -61,8 +78,8 @@ export function CommandPalette() {
       },
       {
         id: 'pip-toggle',
-        label: 'Toggle HyperOS Floating Desktop Pill (Alt+P)',
-        category: 'HyperOS Pill',
+        label: `Toggle Mini Floating Window${getShortcutHint(keybinds, 'togglePip')}`,
+        category: 'Mini-Bar',
         keywords: 'hyperos pip picture in picture floating island pill desktop',
         run: () => setPipOpen(!useSuperMusicStore.getState().pipOpen),
       },
@@ -103,13 +120,6 @@ export function CommandPalette() {
         category: 'Spicetify',
         keywords: 'spicetify catppuccin mocha pastel velvet',
         run: () => updateTheme({ spicetifySkin: 'catppuccin' }),
-      },
-      {
-        id: 'sidepanel-open',
-        label: 'Open Chrome Side Panel Player',
-        category: 'Mini-Player',
-        keywords: 'side panel sidebar player',
-        run: () => void sendRuntimeMessage({ type: 'OPEN_SIDE_PANEL' }),
       },
       {
         id: 'share-card',
@@ -174,8 +184,8 @@ export function CommandPalette() {
       },
       {
         id: 'viz-toggle',
-        label: 'Toggle 60fps Audio Visualizer (Alt+V)',
-        category: 'Audio',
+        label: `Toggle Music Visuals${getShortcutHint(keybinds, 'toggleVisualizer')}`,
+        category: 'Sound',
         keywords: 'visualizer canvas spectrum bars',
         run: () =>
           updateVisualizer({
@@ -184,12 +194,24 @@ export function CommandPalette() {
       },
       {
         id: 'cinema-toggle',
-        label: 'Toggle Cinema Mode (Alt+C)',
+        label: `Toggle Cinema Mode${getShortcutHint(keybinds, 'toggleCinema')}`,
         category: 'Polish',
         keywords: 'cinema hide nav sidebar',
         run: () =>
           updatePolish({
             cinemaMode: !useSuperMusicStore.getState().settings.polish.cinemaMode,
+          }),
+      },
+      {
+        id: 'cinema-artist-toggle',
+        label: 'Toggle Cinema Artist Page',
+        category: 'Polish',
+        keywords: 'cinema artist fold collapse hide show video',
+        run: () =>
+          updatePolish({
+            cinemaArtistCollapsed:
+              !useSuperMusicStore.getState().settings.polish
+                .cinemaArtistCollapsed,
           }),
       },
       {
@@ -297,9 +319,11 @@ export function CommandPalette() {
     nowPlaying.isPlaying,
     nowPlaying.title,
     nowPlaying.artist,
+    keybinds,
     lyrics,
     setStageOpen,
     setPipOpen,
+    setTourOpen,
     openShareCard,
     updateTheme,
     updateVisualizer,
@@ -378,9 +402,13 @@ export function CommandPalette() {
               padding: '2px 6px',
               borderRadius: '6px',
               border: '1px solid rgb(255 255 255 / 0.12)',
+              whiteSpace: 'nowrap',
             }}
           >
-            <Command size={10} />K
+            <Command size={10} />
+            {keybinds.enabled
+              ? formatKeyCombo(keybinds.shortcuts.toggleCommandPalette)
+              : 'Esc'}
           </span>
         </div>
 

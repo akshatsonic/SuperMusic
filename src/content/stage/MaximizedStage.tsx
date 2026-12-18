@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
+  Film,
   Heart,
   ListMusic,
   LocateFixed,
@@ -10,6 +11,7 @@ import {
   Pause,
   PictureInPicture2,
   Play,
+  RefreshCw,
   Repeat,
   Share2,
   Shuffle,
@@ -21,6 +23,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { SuperMusicLogo } from '../../components/SuperMusicLogo';
 import { oklchToCss } from '../../lib/color/oklch';
 import { LYRIC_FONT_META } from '../../lib/fonts/fontLoader';
 import {
@@ -30,6 +33,7 @@ import {
   stepCriticallyDampedSpring,
 } from '../../lib/lyrics/lrcParser';
 import { VIBE_PRESETS } from '../../shared/defaults';
+import { getShortcutHint } from '../../shared/keybinds';
 import { useSuperMusicStore } from '../../shared/store';
 import type { LyricsData, QueueItem } from '../../shared/types';
 import { playQueueItemAt, readYtmQueue } from '../dom/QueueReader';
@@ -38,7 +42,9 @@ import {
   getPlaybackVolume,
   getVideoElement,
   isAdPlaying,
+  isAudioOnlyMode,
   seekVideo,
+  syncNativeAvMode,
 } from '../dom/ytmSelectors';
 import { useAudioEngine } from '../overlay/AudioEngineContext';
 import { StageBackgroundCanvas } from './StageBackgroundCanvas';
@@ -54,6 +60,183 @@ function formatSec(sec: number): string {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
+function StageVideoCanvas() {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [hasFrame, setHasFrame] = useState(false);
+
+  useEffect(() => {
+    let rafId = 0;
+    let vfcId = 0;
+    let vfcVideo:
+      | (HTMLVideoElement & {
+          requestVideoFrameCallback?: (cb: () => void) => number;
+          cancelVideoFrameCallback?: (id: number) => void;
+        })
+      | null = null;
+    let boundVideo: HTMLVideoElement | null = null;
+    let lastDrawnVideo: HTMLVideoElement | null = null;
+    let lastDrawnTime = -1;
+    let lastDrawnSize = '';
+    let activeFlag = false;
+    let disposed = false;
+
+    const setActive = (next: boolean) => {
+      if (activeFlag === next) return;
+      activeFlag = next;
+      setHasFrame(next);
+    };
+
+    const drawFrame = (force = false) => {
+      if (disposed || document.hidden) return;
+      const canvas = canvasRef.current;
+      const video = getVideoElement();
+      if (
+        !canvas ||
+        !video ||
+        video.readyState < 2 ||
+        video.videoWidth < 64 ||
+        video.videoHeight < 64 ||
+        isAudioOnlyMode() ||
+        isAdPlaying()
+      ) {
+        lastDrawnTime = -1;
+        setActive(false);
+        return;
+      }
+
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const targetW = Math.min(
+        1280,
+        Math.max(320, Math.round((canvas.clientWidth || 560) * dpr))
+      );
+      const targetH = Math.min(
+        720,
+        Math.max(180, Math.round((canvas.clientHeight || 315) * dpr))
+      );
+      const sizeKey = `${targetW}x${targetH}`;
+      if (
+        !force &&
+        activeFlag &&
+        video.paused &&
+        video === lastDrawnVideo &&
+        video.currentTime === lastDrawnTime &&
+        sizeKey === lastDrawnSize
+      ) {
+        return;
+      }
+
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      const scale = Math.max(targetW / vw, targetH / vh);
+      const dw = vw * scale;
+      const dh = vh * scale;
+      const dx = (targetW - dw) / 2;
+      const dy = (targetH - dh) / 2;
+
+      try {
+        ctx.drawImage(video, dx, dy, dw, dh);
+        lastDrawnVideo = video;
+        lastDrawnTime = video.currentTime;
+        lastDrawnSize = sizeKey;
+        setActive(true);
+      } catch {
+        setActive(false);
+      }
+    };
+
+    const cancelPending = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (vfcId && vfcVideo?.cancelVideoFrameCallback) {
+        vfcVideo.cancelVideoFrameCallback(vfcId);
+        vfcId = 0;
+      }
+    };
+
+    const onVideoEvent = () => {
+      drawFrame(true);
+      cancelPending();
+      scheduleNext();
+    };
+
+    const detachVideo = () => {
+      if (!boundVideo) return;
+      boundVideo.removeEventListener('loadeddata', onVideoEvent);
+      boundVideo.removeEventListener('seeked', onVideoEvent);
+      boundVideo.removeEventListener('play', onVideoEvent);
+      boundVideo.removeEventListener('emptied', onVideoEvent);
+      boundVideo = null;
+    };
+
+    const bindVideoIfNeeded = () => {
+      const nextVideo = getVideoElement();
+      if (nextVideo === boundVideo) return;
+      detachVideo();
+      if (!nextVideo) return;
+      boundVideo = nextVideo;
+      boundVideo.addEventListener('loadeddata', onVideoEvent);
+      boundVideo.addEventListener('seeked', onVideoEvent);
+      boundVideo.addEventListener('play', onVideoEvent);
+      boundVideo.addEventListener('emptied', onVideoEvent);
+    };
+
+    const scheduleNext = () => {
+      if (disposed) return;
+      bindVideoIfNeeded();
+      const video = boundVideo as typeof vfcVideo;
+      if (
+        video &&
+        !video.paused &&
+        !video.ended &&
+        video.requestVideoFrameCallback
+      ) {
+        vfcVideo = video;
+        vfcId = video.requestVideoFrameCallback(() => {
+          vfcId = 0;
+          drawFrame(true);
+          scheduleNext();
+        });
+      } else {
+        rafId = window.requestAnimationFrame(() => {
+          rafId = 0;
+          drawFrame(false);
+          scheduleNext();
+        });
+      }
+    };
+
+    bindVideoIfNeeded();
+    drawFrame(true);
+    scheduleNext();
+
+    return () => {
+      disposed = true;
+      cancelPending();
+      detachVideo();
+    };
+  }, []);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      className={`sm-stage-video-canvas ${
+        hasFrame ? 'sm-stage-video-canvas--active' : ''
+      }`}
+      aria-hidden="true"
+    />
+  );
+}
+
 export function MaximizedStage() {
   const audioEngine = useAudioEngine();
   const stageOpen = useSuperMusicStore((s) => s.stageOpen);
@@ -64,7 +247,9 @@ export function MaximizedStage() {
   const palette = useSuperMusicStore((s) => s.palette);
   const lyrics = useSuperMusicStore((s) => s.lyrics);
   const lyricsLoading = useSuperMusicStore((s) => s.lyricsLoading);
+  const requestLyricsRetry = useSuperMusicStore((s) => s.requestLyricsRetry);
   const settings = useSuperMusicStore((s) => s.settings);
+  const updateStage = useSuperMusicStore((s) => s.updateStage);
   const updateVisualizer = useSuperMusicStore((s) => s.updateVisualizer);
 
   const [rightTab, setRightTab] = useState<RightTab>('lyrics');
@@ -581,6 +766,12 @@ export function MaximizedStage() {
     };
   }, [stageOpen, settings.stage.autoHideControls, customizeOpen]);
 
+  useEffect(() => {
+    if (stageOpen && settings.stage.mediaView === 'video') {
+      syncNativeAvMode('video');
+    }
+  }, [stageOpen, settings.stage.mediaView, nowPlaying.videoId]);
+
   if (!stageOpen) return null;
 
   const stg = settings.stage;
@@ -630,20 +821,24 @@ export function MaximizedStage() {
     setStageOpen(false);
   };
 
+  const isVideoView = stg.mediaView === 'video';
+  const isVinyl = !isVideoView && stg.artworkStyle === 'vinyl';
+
   const artFrameClasses = [
     'sm-stage-art-frame',
-    stg.artworkStyle === 'vinyl' ? 'sm-stage-art-frame--vinyl' : '',
-    stg.artworkStyle === 'minimal' ? 'sm-stage-art-frame--minimal' : '',
+    isVideoView ? 'sm-stage-art-frame--video' : '',
+    isVinyl ? 'sm-stage-art-frame--vinyl' : '',
+    !isVideoView && stg.artworkStyle === 'minimal'
+      ? 'sm-stage-art-frame--minimal'
+      : '',
   ]
     .filter(Boolean)
     .join(' ');
 
   const artImgClasses = [
     'sm-stage-art-img',
-    stg.artworkStyle === 'vinyl' ? 'sm-stage-art-img--vinyl' : '',
-    stg.artworkStyle === 'vinyl' && nowPlaying.isPlaying
-      ? 'sm-stage-art-img--spinning'
-      : '',
+    isVinyl ? 'sm-stage-art-img--vinyl' : '',
+    isVinyl && nowPlaying.isPlaying ? 'sm-stage-art-img--spinning' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -679,7 +874,7 @@ export function MaximizedStage() {
         }`}
       >
         <div className="sm-stage-brand">
-          <Sparkles size={15} />
+          <SuperMusicLogo size={18} />
           <span>SuperMusic Stage</span>
         </div>
 
@@ -724,13 +919,13 @@ export function MaximizedStage() {
             className={`sm-stage-btn ${
               settings.visualizer.enabled ? 'sm-stage-btn--active' : ''
             }`}
-            title="Toggle Audio Visualizer (Alt+V)"
+            title={`Music Visuals${getShortcutHint(settings.utilities.keybinds, 'toggleVisualizer')}`}
             onClick={() =>
               updateVisualizer({ enabled: !settings.visualizer.enabled })
             }
           >
             <Activity size={13} />
-            Visualizer
+            Visuals
           </button>
 
           <button
@@ -746,7 +941,7 @@ export function MaximizedStage() {
           <button
             type="button"
             className="sm-stage-btn sm-stage-btn--icon"
-            title="Pop-out Mini-Player (Alt+P)"
+            title={`Mini Floating Window${getShortcutHint(settings.utilities.keybinds, 'togglePip')}`}
             onClick={() => setPipOpen(true)}
           >
             <PictureInPicture2 size={14} />
@@ -786,14 +981,42 @@ export function MaximizedStage() {
       >
         {/* Artwork + Visualizer + Metadata */}
         <section className="sm-stage-left">
+          <div
+            className={`sm-stage-media-switch ${
+              !controlsVisible ? 'sm-stage-media-switch--hidden' : ''
+            }`}
+            role="group"
+            aria-label="Stage media view"
+          >
+            <button
+              type="button"
+              className={`sm-stage-pill-tab ${
+                !isVideoView ? 'sm-stage-pill-tab--active' : ''
+              }`}
+              onClick={() => updateStage({ mediaView: 'cover' })}
+            >
+              <Music2 size={12} />
+              <span>Cover</span>
+            </button>
+            <button
+              type="button"
+              className={`sm-stage-pill-tab ${
+                isVideoView ? 'sm-stage-pill-tab--active' : ''
+              }`}
+              onClick={() => {
+                updateStage({ mediaView: 'video' });
+                syncNativeAvMode('video');
+              }}
+            >
+              <Film size={12} />
+              <span>Video</span>
+            </button>
+          </div>
+
           <div className="sm-stage-art-wrap">
             <div
               className="sm-stage-energy-ring"
-              style={
-                stg.artworkStyle === 'vinyl'
-                  ? { borderRadius: '9999px' }
-                  : undefined
-              }
+              style={isVinyl ? { borderRadius: '9999px' } : undefined}
             />
             <div className={artFrameClasses}>
               {cover ? (
@@ -816,7 +1039,8 @@ export function MaximizedStage() {
                   <Sparkles size={56} />
                 </div>
               )}
-              {stg.artworkStyle === 'vinyl' && (
+              {isVideoView && <StageVideoCanvas />}
+              {isVinyl && (
                 <>
                   <div className="sm-vinyl-grooves" />
                   <div className="sm-vinyl-spindle" />
@@ -884,6 +1108,32 @@ export function MaximizedStage() {
                     <Sparkles size={28} />
                     <div style={{ fontSize: '15px', fontWeight: 600 }}>
                       Fetching synced lyrics…
+                    </div>
+                    <div
+                      style={{
+                        display: 'flex',
+                        gap: '8px',
+                        flexWrap: 'wrap',
+                        justifyContent: 'center',
+                        marginTop: '4px',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        className="sm-stage-btn"
+                        onClick={() => requestLyricsRetry()}
+                      >
+                        <RefreshCw size={13} />
+                        Retry
+                      </button>
+                      <button
+                        type="button"
+                        className="sm-stage-btn"
+                        onClick={() => setRightTab('queue')}
+                      >
+                        <ListMusic size={14} />
+                        Show Queue
+                      </button>
                     </div>
                   </div>
                 ) : hasLyrics ? (
@@ -1012,14 +1262,24 @@ export function MaximizedStage() {
                     >
                       No lyrics found for this track
                     </div>
-                    <button
-                      type="button"
-                      className="sm-stage-btn"
-                      onClick={() => setRightTab('queue')}
-                    >
-                      <ListMusic size={14} />
-                      View Up Next Queue
-                    </button>
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                      <button
+                        type="button"
+                        className="sm-stage-btn"
+                        onClick={() => requestLyricsRetry()}
+                      >
+                        <RefreshCw size={13} />
+                        Retry Lyrics
+                      </button>
+                      <button
+                        type="button"
+                        className="sm-stage-btn"
+                        onClick={() => setRightTab('queue')}
+                      >
+                        <ListMusic size={14} />
+                        View Up Next Queue
+                      </button>
+                    </div>
                   </div>
                 )}
               </>

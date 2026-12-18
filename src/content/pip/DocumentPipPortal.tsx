@@ -11,18 +11,22 @@ import {
   Shuffle,
   SkipBack,
   SkipForward,
-  Sparkles,
   Volume1,
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { SuperMusicLogo } from '../../components/SuperMusicLogo';
 import { oklchToCss } from '../../lib/color/oklch';
-import { buildFontFaceCss, UI_FONT_FAMILY } from '../../lib/fonts/fontLoader';
+import {
+  ensureShadowPlusJakartaCss,
+  injectDocumentFonts,
+  UI_FONT_FAMILY,
+} from '../../lib/fonts/fontLoader';
 import {
   findActiveLyricIndex,
   makeLyricsTrackKey,
 } from '../../lib/lyrics/lrcParser';
-import { sendRuntimeMessage, useSuperMusicStore } from '../../shared/store';
+import { useSuperMusicStore } from '../../shared/store';
 import {
   executePlayerCommand,
   getPlaybackVolume,
@@ -42,9 +46,14 @@ const EXPANDED_INNER_H = 382;
 const PILL_WIDTH = 372;
 
 const PIP_CSS = /* css */ `
-  * { box-sizing: border-box; }
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    font-family: inherit !important;
+  }
   button, input, textarea, select, kbd, code {
-    font-family: inherit;
+    font-family: inherit !important;
     -webkit-font-smoothing: antialiased;
   }
   html, body {
@@ -53,7 +62,7 @@ const PIP_CSS = /* css */ `
     width: 100%;
     height: 100%;
     overflow: hidden;
-    font-family: ${UI_FONT_FAMILY};
+    font-family: ${UI_FONT_FAMILY} !important;
     -webkit-font-smoothing: antialiased;
     color: #fff;
     background: #08080c;
@@ -561,7 +570,6 @@ export function DocumentPipPortal() {
       const api = window.documentPictureInPicture;
       if (!api) {
         setPipOpen(false);
-        void sendRuntimeMessage({ type: 'OPEN_SIDE_PANEL' });
         return;
       }
 
@@ -574,10 +582,10 @@ export function DocumentPipPortal() {
           win.close();
           return;
         }
+        injectDocumentFonts(win.document, true);
+        const fallbackCss = ensureShadowPlusJakartaCss(win.document);
         const styleEl = win.document.createElement('style');
-        styleEl.textContent = `${buildFontFaceCss((p) =>
-          chrome.runtime.getURL(p)
-        )}\n${PIP_CSS}`;
+        styleEl.textContent = `${fallbackCss}\n${PIP_CSS}`;
         win.document.head.appendChild(styleEl);
         win.document.title = 'SuperMusic HyperOS Pill';
 
@@ -597,7 +605,6 @@ export function DocumentPipPortal() {
       } catch {
         if (!cancelled) {
           setPipOpen(false);
-          void sendRuntimeMessage({ type: 'OPEN_SIDE_PANEL' });
         }
       }
     };
@@ -743,7 +750,7 @@ export function DocumentPipPortal() {
                     background: 'rgb(255 255 255 / 0.08)',
                   }}
                 >
-                  <Sparkles size={16} />
+                  <SuperMusicLogo size={18} />
                 </div>
               )}
               <div
@@ -866,7 +873,7 @@ export function DocumentPipPortal() {
                   background: 'rgb(255 255 255 / 0.08)',
                 }}
               >
-                <Sparkles size={22} />
+                <SuperMusicLogo size={24} />
               </div>
             )}
             <div className="hyper-meta">

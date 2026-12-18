@@ -8,15 +8,15 @@ export default defineConfig({
     plugins: [tailwindcss()],
   }),
   manifest: {
-    name: 'SuperMusic — Premium YouTube Music',
+    name: '__MSG_extName__',
     short_name: 'SuperMusic',
-    description:
-      'Transform YouTube Music into a premium audio platform with a Spotify-grade maximized lyrics stage, beat-reactive backgrounds, Document PiP mini-player, 10-band EQ & audio vibes, OKLCH themes, and 60fps visualizers.',
+    description: '__MSG_extDesc__',
+    default_locale: 'en',
     version: '2.2.0',
+    minimum_chrome_version: '114',
     permissions: [
       'storage',
       'notifications',
-      'sidePanel',
       'tabs',
       'scripting',
       'declarativeNetRequest',
@@ -37,7 +37,6 @@ export default defineConfig({
       'https://lrclib.net/*',
       'http://*/*',
       'https://*/*',
-      'file:///*',
     ],
     icons: {
       16: 'icon/16.png',
@@ -51,12 +50,7 @@ export default defineConfig({
     web_accessible_resources: [
       {
         resources: ['fonts/*.woff2', 'icon/*.png'],
-        matches: [
-          'https://music.youtube.com/*',
-          'https://*/*',
-          'http://*/*',
-          'file:///*',
-        ],
+        matches: ['https://music.youtube.com/*', 'https://*/*', 'http://*/*'],
       },
     ],
   },

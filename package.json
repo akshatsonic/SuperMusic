@@ -1,9 +1,9 @@
 {
   "name": "supermusic",
-  "version": "1.0.0",
+  "version": "2.2.0",
   "private": true,
   "type": "module",
-  "description": "Transform YouTube Music into a premium audio platform with ambient OKLCH themes, 60fps visualizers, 5-band EQ, enhanced lyrics, and a side panel mini-player.",
+  "description": "Upgrade YouTube Music with cover themes, synced lyrics stage, Cinema view, 10-band EQ, smooth crossfade, ad block & mini-player.",
   "scripts": {
     "dev": "wxt",
     "build": "wxt build",

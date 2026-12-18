@@ -8,14 +8,18 @@ import {
   Play,
   SkipBack,
   SkipForward,
-  Sparkles,
   Volume1,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
+import { SuperMusicLogo } from '../components/SuperMusicLogo';
 import { oklchToCss } from '../lib/color/oklch';
-import { buildFontFaceCss, UI_FONT_FAMILY } from '../lib/fonts/fontLoader';
+import {
+  ensureShadowPlusJakartaCss,
+  injectDocumentFonts,
+  UI_FONT_FAMILY,
+} from '../lib/fonts/fontLoader';
 import {
   DEFAULT_NOW_PLAYING,
   DEFAULT_PALETTE,
@@ -41,18 +45,23 @@ function formatSec(sec: number): string {
 const ISLAND_CSS = /* css */ `
   :host {
     all: initial;
-    font-family: ${UI_FONT_FAMILY};
+    font-family: ${UI_FONT_FAMILY} !important;
     -webkit-font-smoothing: antialiased;
   }
-  * {
+  *,
+  *::before,
+  *::after,
+  button,
+  input,
+  span,
+  div {
     box-sizing: border-box;
-  }
-  button, input {
-    font-family: inherit;
+    font-family: inherit !important;
     -webkit-font-smoothing: antialiased;
   }
 
   .sm-island-anchor {
+    font-family: ${UI_FONT_FAMILY} !important;
     position: fixed;
     top: 10px;
     left: 50%;
@@ -548,6 +557,19 @@ function HyperIslandApp() {
     };
   }, []);
 
+  // Re-verify Plus Jakarta Sans remains registered if host page resets document.fonts
+  useEffect(() => {
+    injectDocumentFonts(document, true);
+  }, [expanded, nowPlaying.title]);
+
+  useEffect(() => {
+    const onVis = () => {
+      if (!document.hidden) injectDocumentFonts(document, true);
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+
   // Lightweight 1s progress tick ONLY while expanded and playing
   useEffect(() => {
     if (!expanded || !enabled || dismissed) return;
@@ -729,7 +751,7 @@ function HyperIslandApp() {
                   }`}
                 />
               ) : (
-                <Sparkles size={15} />
+                <SuperMusicLogo size={16} />
               )}
               <span className="sm-pill-title-mini">{nowPlaying.title}</span>
               <span
@@ -772,7 +794,7 @@ function HyperIslandApp() {
                       background: 'rgb(255 255 255 / 0.1)',
                     }}
                   >
-                    <Sparkles size={18} />
+                    <SuperMusicLogo size={20} />
                   </div>
                 )}
               </button>
@@ -945,7 +967,7 @@ function HyperIslandApp() {
 }
 
 export default defineContentScript({
-  matches: ['https://*/*', 'http://*/*', 'file:///*'],
+  matches: ['https://*/*', 'http://*/*'],
   excludeMatches: ['https://music.youtube.com/*'],
   runAt: 'document_idle',
 
@@ -955,30 +977,9 @@ export default defineContentScript({
     // Prevent duplicate mounts when background.ts dynamically injects into already-open tabs
     if (document.getElementById('sm-hyper-island-host')) return;
 
-    // Register Plus Jakarta Sans via both FontFace API (with explicit load) and @font-face
-    let fontFaceCss = '';
-    try {
-      if (chrome.runtime?.getURL) {
-        fontFaceCss = buildFontFaceCss((p) => chrome.runtime.getURL(p));
-        if (!document.getElementById('sm-island-fonts') && document.head) {
-          const docFontStyle = document.createElement('style');
-          docFontStyle.id = 'sm-island-fonts';
-          docFontStyle.textContent = fontFaceCss;
-          document.head.appendChild(docFontStyle);
-        }
-        if (typeof FontFace !== 'undefined' && document.fonts) {
-          const face = new FontFace(
-            'Plus Jakarta Sans',
-            `url('${chrome.runtime.getURL('fonts/plus-jakarta-sans.woff2')}') format('woff2')`,
-            { weight: '200 800', style: 'normal', display: 'swap' }
-          );
-          document.fonts.add(face);
-          void face.load().catch(() => {});
-        }
-      }
-    } catch {
-      // Ignore font load errors on restricted origins
-    }
+    // Register all Plus Jakarta Sans subsets synchronously via embedded binary FontFace
+    injectDocumentFonts(document, true);
+    const fontFaceCss = ensureShadowPlusJakartaCss(document);
 
     const host = document.createElement('div');
     host.id = 'sm-hyper-island-host';

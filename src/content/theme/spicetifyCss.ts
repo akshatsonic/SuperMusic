@@ -89,7 +89,7 @@ export function buildSpicetifyVarsCss(
     ? oklchToCss(0.99, domC * 0.2, domHue, 0.8)
     : oklchToCss(0.26, domC * 0.36, domHue, 0.54);
   let panelBg = isLight
-    ? oklchToCss(0.98, domC * 0.14, domHue, 0.46)
+    ? oklchToCss(0.98, domC * 0.14, domHue, 0.56)
     : oklchToCss(0.16, domC * 0.24, domHue, 0.32);
   let cardBorder = isLight ? 'rgb(15 23 42 / 0.09)' : 'rgb(255 255 255 / 0.09)';
 
@@ -100,7 +100,7 @@ export function buildSpicetifyVarsCss(
     tabRadius = '16px';
     cardPadding = '12px';
     cardBg = isLight
-      ? oklchToCss(0.97, domC * 0.2, domHue, 0.66)
+      ? oklchToCss(0.97, domC * 0.2, domHue, 0.68)
       : oklchToCss(0.22, domC * 0.32, domHue, 0.4);
     cardBgHover = isLight
       ? oklchToCss(0.99, domC * 0.24, domHue, 0.84)
@@ -111,9 +111,9 @@ export function buildSpicetifyVarsCss(
     rowRadius = '8px';
     tabRadius = '8px';
     cardPadding = '8px';
-    cardBg = isLight ? 'rgb(255 255 255 / 0.52)' : 'rgb(14 14 20 / 0.36)';
-    cardBgHover = isLight ? 'rgb(255 255 255 / 0.78)' : 'rgb(24 24 34 / 0.56)';
-    panelBg = isLight ? 'rgb(255 255 255 / 0.42)' : 'rgb(10 10 16 / 0.34)';
+    cardBg = isLight ? 'rgb(255 255 255 / 0.58)' : 'rgb(14 14 20 / 0.36)';
+    cardBgHover = isLight ? 'rgb(255 255 255 / 0.82)' : 'rgb(24 24 34 / 0.56)';
+    panelBg = isLight ? 'rgb(255 255 255 / 0.52)' : 'rgb(10 10 16 / 0.34)';
     cardBorder = isLight ? 'rgb(15 23 42 / 0.12)' : 'rgb(255 255 255 / 0.1)';
   } else if (skin === 'catppuccin') {
     cardRadius = '18px';
@@ -122,13 +122,13 @@ export function buildSpicetifyVarsCss(
     tabRadius = '14px';
     cardPadding = '11px';
     cardBg = isLight
-      ? oklchToCss(0.96, Math.min(0.05, domC * 0.35), domHue, 0.64)
+      ? oklchToCss(0.96, Math.min(0.05, domC * 0.35), domHue, 0.68)
       : oklchToCss(0.24, Math.min(0.09, domC * 0.55), domHue, 0.46);
     cardBgHover = isLight
-      ? oklchToCss(0.98, Math.min(0.06, domC * 0.4), domHue, 0.84)
+      ? oklchToCss(0.98, Math.min(0.06, domC * 0.4), domHue, 0.86)
       : oklchToCss(0.3, Math.min(0.11, domC * 0.62), domHue, 0.62);
     panelBg = isLight
-      ? oklchToCss(0.95, Math.min(0.05, domC * 0.3), domHue, 0.5)
+      ? oklchToCss(0.95, Math.min(0.05, domC * 0.3), domHue, 0.58)
       : oklchToCss(0.2, Math.min(0.08, domC * 0.48), domHue, 0.42);
     cardBorder = accentBorder;
   }
@@ -148,6 +148,132 @@ export function buildSpicetifyVarsCss(
       --sm-sp-card-bg-hover: ${cardBgHover};
       --sm-sp-panel-bg: ${panelBg};
       --sm-sp-card-border: ${cardBorder};
+    }
+  `;
+}
+
+/**
+ * Neutralizes native YTM Search Top Result dark gradient/scrim/underglow layers
+ * and applies a single uniform frosted card surface so Light/Frosted ink stays legible.
+ */
+export function buildCardShelfGlassCss(
+  bgExpr: string,
+  borderExpr: string,
+  radiusExpr: string
+): string {
+  return /* css */ `
+    ytmusic-card-shelf-renderer {
+      --yt-spec-base-background: transparent !important;
+      --yt-spec-raised-background: transparent !important;
+      --yt-spec-static-overlay-background-solid: transparent !important;
+      --yt-spec-static-overlay-background-heavy: transparent !important;
+      --yt-spec-static-overlay-background-medium: transparent !important;
+      --yt-spec-static-overlay-background-medium-light: transparent !important;
+      --yt-spec-static-overlay-background-light: transparent !important;
+      --yt-spec-static-overlay-text-primary: var(--sm-ink-1) !important;
+      --yt-spec-static-overlay-text-secondary: var(--sm-ink-2) !important;
+      --yt-spec-text-primary: var(--sm-ink-1) !important;
+      --yt-spec-text-secondary: var(--sm-ink-2) !important;
+      --ytmusic-text-primary: var(--sm-ink-1) !important;
+      --ytmusic-overlay-text-secondary: var(--sm-ink-2) !important;
+    }
+
+    ytmusic-card-shelf-renderer ytmusic-thumbnail-overlay-renderer {
+      --yt-spec-static-overlay-text-primary: #ffffff !important;
+      --yt-spec-static-overlay-text-secondary: rgb(255 255 255 / 0.82) !important;
+    }
+
+    ytmusic-card-shelf-renderer .main-card-container,
+    ytmusic-card-shelf-renderer .main-card-content-container,
+    ytmusic-card-shelf-renderer .additional-card-content-container,
+    ytmusic-card-shelf-renderer .details-container,
+    ytmusic-card-shelf-renderer #contents,
+    ytmusic-card-shelf-renderer .background-image-container,
+    ytmusic-card-shelf-renderer .background-image,
+    ytmusic-card-shelf-renderer .background-gradient,
+    ytmusic-card-shelf-renderer .background-scrim,
+    ytmusic-card-shelf-renderer .background-overlay,
+    ytmusic-card-shelf-renderer .gradient-container,
+    ytmusic-card-shelf-renderer .gradient-overlay,
+    ytmusic-card-shelf-renderer .gradient,
+    ytmusic-card-shelf-renderer .underglow-container,
+    ytmusic-card-shelf-renderer .underglow,
+    ytmusic-card-shelf-renderer .thumbnail-background,
+    ytmusic-card-shelf-renderer .scrim,
+    ytmusic-card-shelf-renderer [class*="gradient"],
+    ytmusic-card-shelf-renderer [class*="scrim"],
+    ytmusic-card-shelf-renderer [class*="underglow"],
+    ytmusic-card-shelf-renderer .background-image-container *,
+    ytmusic-card-shelf-renderer .gradient-container *,
+    ytmusic-card-shelf-renderer .underglow-container * {
+      background: transparent !important;
+      background-color: transparent !important;
+      background-image: none !important;
+      border: none !important;
+      box-shadow: none !important;
+      mask-image: none !important;
+      -webkit-mask-image: none !important;
+    }
+
+    ytmusic-card-shelf-renderer .background-image-container img,
+    ytmusic-card-shelf-renderer .background-image-container yt-img-shadow,
+    ytmusic-card-shelf-renderer .background-image-container ytmusic-fullbleed-thumbnail-renderer,
+    ytmusic-card-shelf-renderer .underglow-container img,
+    ytmusic-card-shelf-renderer .underglow-container canvas,
+    ytmusic-card-shelf-renderer .underglow-container .underglow,
+    ytmusic-card-shelf-renderer .scrim,
+    ytmusic-card-shelf-renderer .background-scrim,
+    ytmusic-card-shelf-renderer .background-overlay,
+    ytmusic-card-shelf-renderer .gradient-overlay,
+    ytmusic-card-shelf-renderer ytmusic-fullbleed-thumbnail-renderer,
+    ytmusic-card-shelf-renderer #gradient,
+    ytmusic-card-shelf-renderer #scrim,
+    ytmusic-card-shelf-renderer #background-image,
+    ytmusic-card-shelf-renderer::before,
+    ytmusic-card-shelf-renderer::after,
+    ytmusic-card-shelf-renderer .card-container::before,
+    ytmusic-card-shelf-renderer .card-container::after,
+    ytmusic-card-shelf-renderer .card-content-container::before,
+    ytmusic-card-shelf-renderer .card-content-container::after,
+    ytmusic-card-shelf-renderer .main-card-container::before,
+    ytmusic-card-shelf-renderer .main-card-container::after,
+    ytmusic-card-shelf-renderer .additional-card-content-container::before,
+    ytmusic-card-shelf-renderer .additional-card-content-container::after,
+    ytmusic-card-shelf-renderer .background-image-container::before,
+    ytmusic-card-shelf-renderer .background-image-container::after,
+    ytmusic-card-shelf-renderer .gradient-container::before,
+    ytmusic-card-shelf-renderer .gradient-container::after,
+    ytmusic-card-shelf-renderer .underglow-container::before,
+    ytmusic-card-shelf-renderer .underglow-container::after {
+      display: none !important;
+      opacity: 0 !important;
+      background: transparent !important;
+      background-image: none !important;
+      pointer-events: none !important;
+    }
+
+    /* Unified Search Top Result Card (single clean surface — never split left/right boxes) */
+    ytmusic-card-shelf-renderer .card-content-container,
+    ytmusic-card-shelf-renderer .card-container {
+      position: relative !important;
+      border-radius: ${radiusExpr} !important;
+      background: ${bgExpr} !important;
+      backdrop-filter: blur(var(--sm-blur, 20px)) saturate(160%) !important;
+      -webkit-backdrop-filter: blur(var(--sm-blur, 20px)) saturate(160%) !important;
+      border: 1px solid ${borderExpr} !important;
+      box-shadow: none !important;
+      overflow: hidden !important;
+    }
+
+    /* Keep nested .card-content-container transparent and elevated above residual backdrop nodes */
+    ytmusic-card-shelf-renderer .card-container .card-content-container {
+      z-index: 2 !important;
+      background: transparent !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      border: none !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
     }
   `;
 }
@@ -218,36 +344,11 @@ export function buildSpicetifyStructuralCss(
         border: 1px solid var(--sm-sp-card-border) !important;
       }
 
-      /* Unified Search Top Result Card (single clean surface — never split left/right boxes) */
-      ytmusic-card-shelf-renderer .card-content-container,
-      ytmusic-card-shelf-renderer .card-container {
-        border-radius: calc(var(--sm-sp-card-radius) + 4px) !important;
-        background: var(--sm-sp-panel-bg) !important;
-        border: 1px solid var(--sm-sp-card-border) !important;
-        overflow: hidden !important;
-      }
-
-      ytmusic-card-shelf-renderer .main-card-container,
-      ytmusic-card-shelf-renderer .main-card-content-container,
-      ytmusic-card-shelf-renderer .additional-card-content-container,
-      ytmusic-card-shelf-renderer #contents,
-      ytmusic-card-shelf-renderer .background-image-container,
-      ytmusic-card-shelf-renderer .gradient-container,
-      ytmusic-card-shelf-renderer .underglow-container {
-        background: transparent !important;
-        background-image: none !important;
-        border: none !important;
-        box-shadow: none !important;
-      }
-
-      ytmusic-card-shelf-renderer .background-image-container img,
-      ytmusic-card-shelf-renderer .background-image-container::before,
-      ytmusic-card-shelf-renderer .background-image-container::after,
-      ytmusic-card-shelf-renderer .gradient-container::before,
-      ytmusic-card-shelf-renderer .gradient-container::after {
-        display: none !important;
-        opacity: 0 !important;
-      }
+      ${buildCardShelfGlassCss(
+        isLight ? 'var(--sm-bg-playerbar)' : 'var(--sm-sp-panel-bg)',
+        'var(--sm-sp-card-border)',
+        'calc(var(--sm-sp-card-radius) + 4px)'
+      )}
 
       /* Playlist Tracklist Container Box */
       ytmusic-playlist-shelf-renderer > #contents,
@@ -264,6 +365,8 @@ export function buildSpicetifyStructuralCss(
         border-radius: calc(var(--sm-sp-card-radius) + 4px) !important;
         background: var(--sm-sp-panel-bg) !important;
         border: 1px solid var(--sm-sp-card-border) !important;
+        box-sizing: border-box !important;
+        overflow: hidden !important;
       }
     `
     : '';

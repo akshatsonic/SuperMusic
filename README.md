@@ -1,6 +1,6 @@
 # SuperMusic
 
-Transform **YouTube Music** into a premium audio & visual platform — featuring cover-matched ambient OKLCH themes, beat-reactive Maximized Stage & Cinema Studio modes, synced lyrics with native YTM fallback, 5-band EQ + DJ Mashup Crossfade, ad-blocking, and a borderless **HyperOS Dynamic Island** (both cross-tab in your browser and as a native Windows desktop companion).
+Transform **YouTube Music** into a premium audio & visual platform — featuring cover-matched ambient OKLCH themes, beat-reactive Maximized Stage & Cinema Studio modes, synced lyrics with native YTM fallback, 10-band EQ + DJ Mashup Crossfade, ad-blocking, a beginner-friendly welcome tour, and a borderless **HyperOS Dynamic Island** (both cross-tab in your browser and as a native Windows desktop companion).
 
 ---
 
@@ -36,9 +36,7 @@ This compiles the MV3 extension into `.output/chrome-mv3/`.
 2. Enable **Developer mode** (top-right toggle).
 3. Click **Load unpacked**.
 4. Select the `.output/chrome-mv3` folder inside your cloned `SuperMusic` directory.
-5. Open [YouTube Music](https://music.youtube.com) — SuperMusic will activate automatically, and the **SuperMusic** button will appear in the top bar.
-
-> **Tip:** To allow the browser HyperOS Island on local `file://` pages as well, open the extension's **Details** page in `chrome://extensions` and enable **Allow access to file URLs**.
+5. Open [YouTube Music](https://music.youtube.com) — SuperMusic activates automatically and shows a quick 4-step welcome tour on your first visit.
 
 ---
 
@@ -76,12 +74,19 @@ Right-click the purple **EQ** icon in your Windows system tray to:
 
 ---
 
-## Useful Shortcuts
+## Useful Shortcuts *(Customizable in Tools)*
+
+All default shortcuts use `Shift` so they never hijack Chrome/Edge menus, the address bar, or YouTube playback keys. You can remap or disable any shortcut anytime in **Tools -> Keyboard Shortcuts**.
 
 | Shortcut | Action |
 | --- | --- |
-| `Alt + C` | Toggle Cinema Studio Mode (3/4 video/cover + live artist profile) |
-| `Ctrl + K` / `Cmd + K` | Open SuperMusic Command Palette |
+| `Shift + M` | Open / close SuperMusic Menu |
+| `Shift + F` | Toggle Big Lyrics Stage (fullscreen lyrics & visualizer) |
+| `Shift + C` | Toggle Cinema Mode (video/cover + foldable Artist Page) |
+| `Shift + V` | Toggle 60fps Audio Visualizer |
+| `Shift + I` | Toggle Mini Floating Window (Document PiP) |
+| `Shift + K` | Open Quick Command Search |
+| `Shift + H` | Open Quick Welcome Tour & Help |
 
 ---
 

@@ -52,27 +52,48 @@ interface LrcLibRecord {
   duration?: number;
 }
 
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number
+): Promise<Response> {
+  const controller = new AbortController();
+  const timerId = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timerId);
+  }
+}
+
 async function queryLrcLib(
   title: string,
   artist: string,
   album: string,
   duration: number
 ): Promise<FetchLyricsResponse> {
+  const cleanTitle = title.trim();
+  const cleanArtist = artist.replace(/\s*-\s*topic$/i, '').trim();
+  if (!cleanTitle) {
+    return { ok: true, syncedLyrics: null, plainLyrics: null };
+  }
+
   const headers = {
     Accept: 'application/json',
   };
 
   try {
     const getParams = new URLSearchParams({
-      track_name: title,
-      artist_name: artist,
+      track_name: cleanTitle,
+      artist_name: cleanArtist,
     });
     if (album) getParams.set('album_name', album);
     if (duration > 0) getParams.set('duration', String(Math.round(duration)));
 
-    const getRes = await fetch(
+    const getRes = await fetchWithTimeout(
       `https://lrclib.net/api/get?${getParams.toString()}`,
-      { headers }
+      { headers },
+      4000
     );
     if (getRes.ok) {
       const data = (await getRes.json()) as LrcLibRecord;
@@ -87,12 +108,13 @@ async function queryLrcLib(
 
     // Fallback: broader search endpoint
     const searchParams = new URLSearchParams({
-      track_name: title,
-      artist_name: artist,
+      track_name: cleanTitle,
+      artist_name: cleanArtist,
     });
-    const searchRes = await fetch(
+    const searchRes = await fetchWithTimeout(
       `https://lrclib.net/api/search?${searchParams.toString()}`,
-      { headers }
+      { headers },
+      4500
     );
     if (!searchRes.ok) {
       return { ok: false, error: `HTTP ${searchRes.status}` };
@@ -154,9 +176,7 @@ async function syncAdBlockRuleset(enabled: boolean): Promise<void> {
 async function injectIslandIntoTab(tabId: number, url?: string): Promise<void> {
   if (!url || !chrome.scripting?.executeScript) return;
   const eligible =
-    (url.startsWith('http://') ||
-      url.startsWith('https://') ||
-      url.startsWith('file://')) &&
+    (url.startsWith('http://') || url.startsWith('https://')) &&
     !url.startsWith('https://music.youtube.com/') &&
     !url.startsWith('https://chrome.google.com/webstore') &&
     !url.startsWith('https://chromewebstore.google.com');
@@ -186,13 +206,17 @@ async function injectIslandIntoAllOpenTabs(): Promise<void> {
 }
 
 export default defineBackground(() => {
-  chrome.sidePanel
-    ?.setPanelBehavior({ openPanelOnActionClick: false })
-    .catch(() => {});
-
-  // Inject HyperOS Top Island into all already-open tabs immediately (no refresh needed!)
-  chrome.runtime.onInstalled.addListener(() => {
+  // Inject HyperOS Top Island into all already-open tabs & open Welcome guide on fresh install
+  chrome.runtime.onInstalled.addListener((details) => {
     void injectIslandIntoAllOpenTabs();
+    if (details.reason === 'install') {
+      try {
+        const welcomeUrl = chrome.runtime.getURL('/welcome.html');
+        void chrome.tabs.create({ url: welcomeUrl });
+      } catch {
+        // Ignore if tabs API unavailable
+      }
+    }
   });
   chrome.runtime.onStartup.addListener(() => {
     void injectIslandIntoAllOpenTabs();
@@ -226,11 +250,11 @@ export default defineBackground(() => {
     }
   });
 
-  chrome.notifications.onButtonClicked.addListener(
+  chrome.notifications?.onButtonClicked?.addListener(
     (notificationId, buttonIndex) => {
       if (buttonIndex === 0) {
         void dispatchPlayerCommand('next');
-        chrome.notifications.clear(notificationId);
+        chrome.notifications?.clear(notificationId);
       }
     }
   );
@@ -281,41 +305,25 @@ export default defineBackground(() => {
             message.artist,
             message.album,
             message.duration
-          ).then((res) => sendResponse(res));
-          return true;
-        }
-
-        case 'OPEN_SIDE_PANEL': {
-          try {
-            if (sender.tab?.id !== undefined && chrome.sidePanel?.open) {
-              chrome.sidePanel
-                .open({ tabId: sender.tab.id })
-                .then(() => sendResponse({ ok: true }))
-                .catch(() => sendResponse({ ok: false }));
-              return true;
-            }
-            if (sender.tab?.windowId !== undefined && chrome.sidePanel?.open) {
-              chrome.sidePanel
-                .open({ windowId: sender.tab.windowId })
-                .then(() => sendResponse({ ok: true }))
-                .catch(() => sendResponse({ ok: false }));
-              return true;
-            }
-          } catch {
-            // Fall through to last-focused window fallback
-          }
-
-          (async () => {
-            try {
-              const win = await chrome.windows.getLastFocused();
-              if (win.id !== undefined && chrome.sidePanel?.open) {
-                await chrome.sidePanel.open({ windowId: win.id });
+          )
+            .then((res) => {
+              try {
+                sendResponse(res);
+              } catch {
+                // Ignore if sender tab closed before reply arrived
               }
-              sendResponse({ ok: true });
-            } catch {
-              sendResponse({ ok: false });
-            }
-          })();
+            })
+            .catch((err) => {
+              try {
+                sendResponse({
+                  ok: false,
+                  error:
+                    err instanceof Error ? err.message : 'Lyrics fetch failed',
+                } satisfies FetchLyricsResponse);
+              } catch {
+                // Ignore if channel closed
+              }
+            });
           return true;
         }
 
@@ -329,6 +337,48 @@ export default defineBackground(() => {
             } else {
               await chrome.tabs.create({ url: 'https://music.youtube.com' });
               sendResponse({ ok: false });
+            }
+          })();
+          return true;
+        }
+
+        case 'OPEN_WELCOME_PAGE': {
+          (async () => {
+            try {
+              const welcomeUrl = chrome.runtime.getURL('/welcome.html');
+              const existing = await chrome.tabs.query({ url: welcomeUrl });
+              const first = existing[0];
+              if (first?.id !== undefined) {
+                await chrome.windows.update(first.windowId, { focused: true });
+                await chrome.tabs.update(first.id, { active: true });
+              } else {
+                await chrome.tabs.create({ url: welcomeUrl });
+              }
+              sendResponse({ ok: true });
+            } catch {
+              sendResponse({ ok: false });
+            }
+          })();
+          return true;
+        }
+
+        case 'START_TOUR': {
+          (async () => {
+            const tab = await findBestYtmTab();
+            if (tab?.id !== undefined) {
+              await chrome.windows.update(tab.windowId, { focused: true });
+              await chrome.tabs.update(tab.id, { active: true });
+              try {
+                await chrome.tabs.sendMessage(tab.id, {
+                  type: 'START_TOUR',
+                } satisfies RuntimeMessage);
+              } catch {
+                // Ignore if content script not ready
+              }
+              sendResponse({ ok: true });
+            } else {
+              await chrome.tabs.create({ url: 'https://music.youtube.com' });
+              sendResponse({ ok: true });
             }
           })();
           return true;

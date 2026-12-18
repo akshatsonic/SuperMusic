@@ -5,6 +5,7 @@ import type {
   SuperMusicSettings,
 } from '../../shared/types';
 import {
+  buildCardShelfGlassCss,
   buildSpicetifyStructuralCss,
   buildSpicetifyVarsCss,
 } from './spicetifyCss';
@@ -427,6 +428,15 @@ export function buildStructuralThemeCss(
     .song-title,
     .text,
     .description,
+    ytmusic-card-shelf-renderer .title *,
+    ytmusic-card-shelf-renderer yt-formatted-string.title,
+    ytmusic-card-shelf-renderer yt-formatted-string.title a,
+    ytmusic-card-shelf-renderer ytmusic-responsive-list-item-renderer .title,
+    ytmusic-card-shelf-renderer ytmusic-responsive-list-item-renderer .title yt-formatted-string,
+    ytmusic-responsive-list-item-renderer .title yt-formatted-string,
+    ytmusic-responsive-list-item-renderer .title a,
+    yt-lockup-metadata-view-model .yt-lockup-metadata-view-model__title,
+    yt-lockup-metadata-view-model .yt-lockup-metadata-view-model__title *,
     ytmusic-pivot-bar-item-renderer.iron-selected yt-formatted-string,
     ytmusic-pivot-bar-item-renderer yt-formatted-string:hover,
     tp-yt-paper-tab.iron-selected.ytmusic-player-page,
@@ -444,6 +454,14 @@ export function buildStructuralThemeCss(
     .duration,
     .strapline,
     .time-info.ytmusic-player-bar,
+    ytmusic-card-shelf-renderer .subtitle *,
+    ytmusic-card-shelf-renderer .secondary-flex-columns yt-formatted-string,
+    ytmusic-card-shelf-renderer .secondary-flex-columns a,
+    ytmusic-card-shelf-renderer .secondary-flex-columns span,
+    ytmusic-responsive-list-item-renderer .secondary-flex-columns yt-formatted-string,
+    ytmusic-responsive-list-item-renderer .fixed-column,
+    yt-lockup-metadata-view-model .yt-content-metadata-view-model__metadata-text,
+    yt-lockup-metadata-view-model .yt-content-metadata-view-model__metadata-text *,
     ytmusic-pivot-bar-item-renderer yt-formatted-string,
     tp-yt-paper-tab.ytmusic-player-page,
     .tab.ytmusic-tabs {
@@ -451,6 +469,15 @@ export function buildStructuralThemeCss(
       --yt-endpoint-color: var(--sm-ink-2) !important;
       --yt-endpoint-hover-color: var(--sm-ink-1) !important;
       --yt-endpoint-visited-color: var(--sm-ink-2) !important;
+    }
+
+    /* Keep static dark thumbnail overlays (duration pills & hover play icons) white */
+    ytmusic-thumbnail-overlay-renderer,
+    yt-thumbnail-overlay-badge-view-model,
+    .ytThumbnailOverlayBadgeViewModelHost {
+      --yt-spec-static-overlay-text-primary: #ffffff !important;
+      --yt-spec-static-overlay-text-secondary: rgb(255 255 255 / 0.82) !important;
+      color: #ffffff !important;
     }
 
     /* Complete Icon, Button, Pill & Chip Polarity */
@@ -614,24 +641,11 @@ export function buildStructuralThemeCss(
     }
 
     /* Prevent dark-scrim contrast collisions on Search Top Result cards in Light/Frosted themes */
-    ytmusic-card-shelf-renderer .card-content-container,
-    ytmusic-card-shelf-renderer .card-container {
-      background: var(--sm-bg-playerbar) !important;
-      border: 1px solid var(--sm-border-subtle) !important;
-      border-radius: 18px !important;
-      overflow: hidden !important;
-    }
-    ytmusic-card-shelf-renderer .gradient-container,
-    ytmusic-card-shelf-renderer .background-image-container,
-    ytmusic-card-shelf-renderer .underglow-container {
-      background: transparent !important;
-      background-image: none !important;
-    }
-    ytmusic-card-shelf-renderer .background-image-container img,
-    ytmusic-card-shelf-renderer .gradient-container::after {
-      display: none !important;
-      opacity: 0 !important;
-    }
+    ${buildCardShelfGlassCss(
+      'var(--sm-bg-playerbar)',
+      'var(--sm-border-subtle)',
+      '18px'
+    )}
 
     /* Subtle scrollbars */
     ::-webkit-scrollbar {
@@ -697,6 +711,17 @@ export function buildStructuralThemeCss(
       ytmusic-app-layout:not([player-fullscreened_]) ytmusic-player-bar #progress-bar.ytmusic-player-bar #progressContainer.tp-yt-paper-slider,
       ytmusic-app-layout:not([player-fullscreened_]) ytmusic-player-bar #progress-bar.ytmusic-player-bar #sliderBar.tp-yt-paper-slider {
         border-radius: 999px !important;
+      }
+
+      ${
+        !polish.cinemaMode && playerUiState === 'PLAYER_PAGE_OPEN'
+          ? `
+      ytmusic-app-layout:not([player-fullscreened_]) #player-page {
+        padding-bottom: 16px !important;
+        box-sizing: border-box !important;
+      }
+      `
+          : ''
       }
     }
   `
@@ -781,15 +806,15 @@ export function buildStructuralThemeCss(
       left: 0 !important;
       right: 0 !important;
       margin-left: 0 !important;
-      padding-left: 0 !important;
+      padding: 0 !important;
+      box-sizing: border-box !important;
       width: 100vw !important;
       max-width: 100vw !important;
-      height: calc(100vh - ${polish.floatingPlayerBar ? '94px' : 'var(--ytmusic-player-bar-height, 72px)'}) !important;
-      padding-top: 0 !important;
+      height: calc(100vh - ${polish.floatingPlayerBar ? 'var(--ytmusic-player-bar-height, 72px) - 28px' : 'var(--ytmusic-player-bar-height, 72px) - 8px'}) !important;
     }
 
     ytmusic-player-page .content.ytmusic-player-page {
-      padding: 16px 18px 16px !important;
+      padding: 16px 18px 18px !important;
       gap: 16px !important;
       max-width: 100% !important;
       width: 100% !important;
@@ -800,8 +825,9 @@ export function buildStructuralThemeCss(
       justify-content: space-between !important;
     }
 
-    /* Left 3/4 Studio Split: Full-edge Video/Cover + Full Artist Page with identical 24px corners and zero black shadow */
+    /* Left 3/4 Studio Split: Full-edge Video/Cover + Foldable Artist Page with identical 24px corners and zero black shadow */
     #main-panel.ytmusic-player-page {
+      position: relative !important;
       flex: 1 1 74% !important;
       width: 74% !important;
       max-width: none !important;
@@ -811,8 +837,8 @@ export function buildStructuralThemeCss(
       display: flex !important;
       flex-direction: column !important;
       align-items: stretch !important;
-      justify-content: flex-start !important;
-      gap: 16px !important;
+      justify-content: center !important;
+      gap: 0 !important;
       overflow: hidden !important;
     }
 
@@ -826,6 +852,7 @@ export function buildStructuralThemeCss(
       position: relative !important;
       flex: 1 1 0 !important;
       min-height: 0 !important;
+      box-sizing: border-box !important;
       width: 100% !important;
       max-width: 100% !important;
       max-height: none !important;
@@ -843,6 +870,7 @@ export function buildStructuralThemeCss(
 
     #player.ytmusic-player-page #song-video,
     #player.ytmusic-player-page #song-image,
+    #player.ytmusic-player-page #player-api,
     #player.ytmusic-player-page .html5-video-player,
     #player.ytmusic-player-page .html5-video-container {
       width: 100% !important;
@@ -860,6 +888,7 @@ export function buildStructuralThemeCss(
       left: 0 !important;
       top: 0 !important;
       object-fit: cover !important;
+      object-position: center center !important;
       border-radius: 24px !important;
       clip-path: inset(0 round 24px) !important;
     }
@@ -872,13 +901,27 @@ export function buildStructuralThemeCss(
     }
 
     #sm-cinema-artist-host {
-      flex: 1 1 0 !important;
+      position: relative !important;
+      z-index: 30 !important;
+      flex: 0 0 auto !important;
+      box-sizing: border-box !important;
+      height: calc(50% + 8px) !important;
       min-height: 0 !important;
       width: 100% !important;
+      padding-top: 16px !important;
       border-radius: 24px !important;
-      overflow: hidden !important;
+      overflow: visible !important;
       display: block !important;
       box-shadow: none !important;
+      transition:
+        height 420ms cubic-bezier(0.22, 1, 0.36, 1),
+        padding-top 420ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+    }
+
+    #sm-cinema-artist-host[data-collapsed="true"] {
+      height: calc(0% + 0px) !important;
+      padding-top: 0px !important;
+      pointer-events: none !important;
     }
 
     /* Keep right-side Up Next / Lyrics menu intact (~1/4 of screen) */
@@ -889,6 +932,8 @@ export function buildStructuralThemeCss(
       max-width: 440px !important;
       height: 100% !important;
       margin: 0 !important;
+      box-sizing: border-box !important;
+      overflow: hidden !important;
       border-radius: 24px !important;
     }
   `
@@ -898,6 +943,10 @@ export function buildStructuralThemeCss(
     ? /* css */ `
     :root {
       --yt-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+      --yt-font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+      --ytmusic-font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+      --ytd-font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+      --yt-spec-font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
       --paper-font-common-base_-_font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
       --paper-font-display4_-_font-family: 'Plus Jakarta Sans', sans-serif !important;
       --paper-font-display3_-_font-family: 'Plus Jakarta Sans', sans-serif !important;
@@ -915,7 +964,20 @@ export function buildStructuralThemeCss(
     html,
     body,
     ytmusic-app,
+    ytmusic-app *,
+    ytmusic-popup-container,
+    ytmusic-popup-container *,
+    tp-yt-paper-dialog,
+    tp-yt-paper-dialog *,
+    tp-yt-paper-toast,
+    tp-yt-paper-toast *,
+    tp-yt-iron-dropdown,
+    tp-yt-iron-dropdown *,
     yt-formatted-string,
+    .yt-core-attributed-string,
+    .yt-spec-button-shape-next,
+    .yt-spec-button-shape-next__button-text-content,
+    .ytSpecButtonShapeNextButtonTextContent,
     .title,
     .subtitle,
     .byline,
@@ -933,7 +995,6 @@ export function buildStructuralThemeCss(
     ytmusic-chip-cloud-chip-renderer,
     ytmusic-search-box,
     input.ytmusic-search-box,
-    .yt-spec-button-shape-next,
     ytmusic-browse-response button,
     ytmusic-browse-response a,
     ytmusic-player-page {

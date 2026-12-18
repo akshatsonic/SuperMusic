@@ -1,12 +1,18 @@
 import { createRoot, type Root } from 'react-dom/client';
 import {
   Activity,
+  Clapperboard,
   Command,
+  HelpCircle,
   Maximize2,
   PictureInPicture2,
-  Sparkles,
 } from 'lucide-react';
-import { UI_FONT_FAMILY } from '../../lib/fonts/fontLoader';
+import { SuperMusicLogo } from '../../components/SuperMusicLogo';
+import {
+  ensureShadowPlusJakartaCss,
+  UI_FONT_FAMILY,
+} from '../../lib/fonts/fontLoader';
+import { getShortcutHint } from '../../shared/keybinds';
 import { useSuperMusicStore } from '../../shared/store';
 
 const NAV_EMBED_ID = 'sm-nav-embed';
@@ -17,11 +23,14 @@ const EMBED_CSS = /* css */ `
     all: initial;
     display: inline-flex;
     align-items: center;
-    font-family: ${UI_FONT_FAMILY};
+    font-family: ${UI_FONT_FAMILY} !important;
     -webkit-font-smoothing: antialiased;
   }
-  * {
+  *,
+  *::before,
+  *::after {
     box-sizing: border-box;
+    font-family: inherit !important;
   }
   button,
   span,
@@ -92,19 +101,35 @@ const EMBED_CSS = /* css */ `
 function NavBarControls() {
   const drawerOpen = useSuperMusicStore((s) => s.drawerOpen);
   const commandPaletteOpen = useSuperMusicStore((s) => s.commandPaletteOpen);
+  const tourOpen = useSuperMusicStore((s) => s.tourOpen);
+  const keybinds = useSuperMusicStore((s) => s.settings.utilities.keybinds);
   const setDrawerOpen = useSuperMusicStore((s) => s.setDrawerOpen);
   const setCommandPaletteOpen = useSuperMusicStore(
     (s) => s.setCommandPaletteOpen
   );
+  const setTourOpen = useSuperMusicStore((s) => s.setTourOpen);
 
   return (
     <div className="sm-embed-group">
       <button
         type="button"
         className={`sm-native-icon-btn ${
+          tourOpen ? 'sm-native-icon-btn--active' : ''
+        }`}
+        title={`Welcome Tour & Help${getShortcutHint(keybinds, 'toggleHelp')}`}
+        aria-label="Welcome Tour & Help"
+        onClick={() => setTourOpen(!tourOpen, 0)}
+      >
+        <HelpCircle size={16} />
+      </button>
+
+      <button
+        type="button"
+        className={`sm-native-icon-btn ${
           commandPaletteOpen ? 'sm-native-icon-btn--active' : ''
         }`}
-        title="Command Palette (Ctrl+K)"
+        title={`Quick Command Search${getShortcutHint(keybinds, 'toggleCommandPalette')}`}
+        aria-label="Quick Command Search"
         onClick={() => setCommandPaletteOpen(!commandPaletteOpen)}
       >
         <Command size={16} />
@@ -113,11 +138,11 @@ function NavBarControls() {
       <button
         type="button"
         className={`sm-native-pill ${drawerOpen ? 'sm-native-pill--open' : ''}`}
-        title="SuperMusic Studio (Alt+S)"
+        title={`Open SuperMusic Menu${getShortcutHint(keybinds, 'toggleDrawer')}`}
         onClick={() => setDrawerOpen(!drawerOpen)}
       >
         <span className="sm-native-dot" />
-        <Sparkles size={13} />
+        <SuperMusicLogo size={16} />
         <span>SuperMusic</span>
       </button>
     </div>
@@ -126,11 +151,27 @@ function NavBarControls() {
 
 function PlayerBarControls() {
   const vizEnabled = useSuperMusicStore((s) => s.settings.visualizer.enabled);
+  const cinemaMode = useSuperMusicStore((s) => s.settings.polish.cinemaMode);
+  const keybinds = useSuperMusicStore((s) => s.settings.utilities.keybinds);
   const pipOpen = useSuperMusicStore((s) => s.pipOpen);
   const stageOpen = useSuperMusicStore((s) => s.stageOpen);
   const updateVisualizer = useSuperMusicStore((s) => s.updateVisualizer);
+  const updatePolish = useSuperMusicStore((s) => s.updatePolish);
   const setPipOpen = useSuperMusicStore((s) => s.setPipOpen);
   const setStageOpen = useSuperMusicStore((s) => s.setStageOpen);
+
+  const toggleCinemaMode = () => {
+    const next = !cinemaMode;
+    updatePolish({ cinemaMode: next });
+    const uiState = useSuperMusicStore.getState().playerUiState;
+    if (next && (uiState === 'PLAYER_BAR_ONLY' || uiState === 'MINIPLAYER')) {
+      document
+        .querySelector<HTMLElement>(
+          'ytmusic-player-bar .toggle-player-page-button'
+        )
+        ?.click();
+    }
+  };
 
   return (
     <div className="sm-embed-group" style={{ marginRight: '4px' }}>
@@ -139,7 +180,7 @@ function PlayerBarControls() {
         className={`sm-native-icon-btn ${
           vizEnabled ? 'sm-native-icon-btn--active' : ''
         }`}
-        title="Toggle Audio Visualizer (Alt+V)"
+        title={`Music Visuals${getShortcutHint(keybinds, 'toggleVisualizer')}`}
         onClick={() => updateVisualizer({ enabled: !vizEnabled })}
       >
         <Activity size={17} />
@@ -150,7 +191,7 @@ function PlayerBarControls() {
         className={`sm-native-icon-btn ${
           pipOpen ? 'sm-native-icon-btn--active' : ''
         }`}
-        title="HyperOS Floating Desktop Pill (Alt+P)"
+        title={`Mini Floating Window${getShortcutHint(keybinds, 'togglePip')}`}
         onClick={() => setPipOpen(!pipOpen)}
       >
         <PictureInPicture2 size={17} />
@@ -159,9 +200,22 @@ function PlayerBarControls() {
       <button
         type="button"
         className={`sm-native-icon-btn ${
+          cinemaMode ? 'sm-native-icon-btn--active' : ''
+        }`}
+        title={`Cinema Mode — Video & Artist Info${getShortcutHint(keybinds, 'toggleCinema')}`}
+        aria-label={`Cinema Mode${getShortcutHint(keybinds, 'toggleCinema')}`}
+        aria-pressed={cinemaMode}
+        onClick={toggleCinemaMode}
+      >
+        <Clapperboard size={17} />
+      </button>
+
+      <button
+        type="button"
+        className={`sm-native-icon-btn ${
           stageOpen ? 'sm-native-icon-btn--active' : ''
         }`}
-        title="Maximize Stage with Synced Lyrics (Shift+F)"
+        title={`Big Lyrics Stage${getShortcutHint(keybinds, 'toggleStage')}`}
         onClick={() => setStageOpen(!stageOpen)}
       >
         <Maximize2 size={17} />
@@ -240,8 +294,9 @@ export class YtmNativeEmbeds {
     host.style.alignItems = 'center';
 
     const shadow = host.attachShadow({ mode: 'open' });
+    const fontCss = ensureShadowPlusJakartaCss(document);
     const style = document.createElement('style');
-    style.textContent = EMBED_CSS;
+    style.textContent = `${fontCss}\n${EMBED_CSS}`;
     const mount = document.createElement('div');
     shadow.append(style, mount);
 
@@ -276,8 +331,9 @@ export class YtmNativeEmbeds {
     host.style.alignItems = 'center';
 
     const shadow = host.attachShadow({ mode: 'open' });
+    const fontCss = ensureShadowPlusJakartaCss(document);
     const style = document.createElement('style');
-    style.textContent = EMBED_CSS;
+    style.textContent = `${fontCss}\n${EMBED_CSS}`;
     const mount = document.createElement('div');
     shadow.append(style, mount);
 

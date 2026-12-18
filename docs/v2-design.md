@@ -5,7 +5,7 @@
 - **Core v2 Capabilities**:
   1. **Maximized Stage (`Shift+F`)**: Full-viewport (`100vw × 100vh`) split layout with hi-res album art & visualizer on the left, time-synced click-to-seek lyrics or live Up-Next Queue on the right, auto-hiding transport scrubber, and optional OS fullscreen.
   2. **Synced Lyrics Engine**: LRCLIB public API (`https://lrclib.net`) with local LRU cache (`chrome.storage.local`) and YouTube Music DOM fallback.
-  3. **Document Picture-in-Picture Mini-Player (`Alt+P`)**: Always-on-top floating window via React `createPortal` with live synced 2-line lyric ticker and transport controls (with Side Panel fallback if unsupported).
+  3. **Document Picture-in-Picture Mini-Player (`Shift+I`)**: Always-on-top floating window via React `createPortal` with live synced 2-line lyric ticker and transport controls.
   4. **Audio Studio Pro**: 10-band EQ (`32Hz–16kHz`), Vibe presets (`Slowed + Reverb`, `Nightcore`, `Concert Hall`, `Studio`, `Normal`), Playback Speed, Pitch preservation toggle, procedural Reverb (`ConvolverNode`), Mid/Side Stereo Width, and Loudness Normalization.
   5. **Spotlight Command Palette (`Ctrl+K`)**: Keyboard-first launcher for themes, audio vibes, EQ, timers, stage, PiP, and playback.
   6. **Lyric Share Cards & Local Listening Stats**: On-device `1080×1350` PNG quote card export + local listening history/top tracks/top artists dashboard.

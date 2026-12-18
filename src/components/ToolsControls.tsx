@@ -1,17 +1,22 @@
 import { useEffect, useState } from 'react';
 import {
+  BookOpen,
   ExternalLink,
   Monitor,
-  PanelRightOpen,
   RotateCcw,
   Search,
   Sparkles,
   Timer,
 } from 'lucide-react';
 import { sendRuntimeMessage, useSuperMusicStore } from '../shared/store';
+import { KeybindControls } from './KeybindControls';
+import { LanguageSelector } from './LanguageSelector';
+import { SupportLinksCard } from './SupportLinksCard';
 import { SettingRow, ToggleSwitch } from './UiPrimitives';
+import { useI18n } from '../shared/i18n';
 
 export function ToolsControls() {
+  const { t } = useI18n();
   const [nowMs, setNowMs] = useState(Date.now());
   const utilities = useSuperMusicStore((s) => s.settings.utilities);
   const polish = useSuperMusicStore((s) => s.settings.polish);
@@ -38,7 +43,7 @@ export function ToolsControls() {
   let remainingLabel: string | null = null;
   if (utilities.sleepTimer.active) {
     if (utilities.sleepTimer.mode === 'end-of-track') {
-      remainingLabel = 'Pausing when current track finishes';
+      remainingLabel = 'Pausing when current song finishes';
     } else if (utilities.sleepTimer.endsAt) {
       const sec = Math.max(
         0,
@@ -46,12 +51,52 @@ export function ToolsControls() {
       );
       const m = Math.floor(sec / 60);
       const s = sec % 60;
-      remainingLabel = `${m}:${String(s).padStart(2, '0')} remaining`;
+      remainingLabel = `${m}:${String(s).padStart(2, '0')} left`;
     }
   }
 
   return (
     <div className="space-y-3">
+      {/* Language Switcher */}
+      <LanguageSelector />
+
+      {/* Help & Guide Banner */}
+      <div className="space-y-2 rounded-2xl border border-violet-400/25 bg-violet-500/12 p-3">
+        <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+          <BookOpen size={14} className="text-violet-300" />
+          <span>{t('newHereTitle')}</span>
+        </div>
+        <p className="text-[11px] leading-relaxed text-white/70">
+          {t('newHereDesc')}
+        </p>
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => void sendRuntimeMessage({ type: 'START_TOUR' })}
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-violet-500 py-1.5 text-[11px] font-bold text-white shadow transition hover:brightness-110"
+          >
+            <Sparkles size={12} />
+            {t('replayTour')}
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              void sendRuntimeMessage({ type: 'OPEN_WELCOME_PAGE' })
+            }
+            className="flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.08] py-1.5 text-[11px] font-semibold text-white transition hover:bg-white/15"
+          >
+            <ExternalLink size={12} />
+            {t('fullGuide')}
+          </button>
+        </div>
+      </div>
+
+      {/* Collab, Issue Reporting & Rate Us */}
+      <SupportLinksCard />
+
+      {/* Customizable Keybinds */}
+      <KeybindControls compact />
+
       <div className="space-y-2 rounded-xl border border-white/8 bg-white/[0.04] p-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
@@ -96,13 +141,13 @@ export function ToolsControls() {
                 : 'border border-white/10 bg-white/[0.06] text-white/85 hover:bg-white/15'
             }`}
           >
-            End of Track
+            After This Song
           </button>
         </div>
 
         <div className="flex items-center justify-between pt-1">
           <span className="text-[11px] text-white/55">
-            Smooth 10s volume fade-out
+            Slowly fade volume down before pausing
           </span>
           <ToggleSwitch
             label="Fade out on sleep timer"
@@ -119,11 +164,11 @@ export function ToolsControls() {
       </div>
 
       <SettingRow
-        title="Desktop Song Notifications"
-        subtitle="Silent notification when track changes"
+        title="Song Change Notifications"
+        subtitle="Show a quiet popup when the next song starts"
         right={
           <ToggleSwitch
-            label="Desktop Song Notifications"
+            label="Song Change Notifications"
             checked={utilities.desktopNotifications}
             onChange={(desktopNotifications) =>
               updateUtilities({ desktopNotifications })
@@ -136,18 +181,17 @@ export function ToolsControls() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
             <Sparkles size={14} className="text-violet-400" />
-            <span>HyperOS Dynamic Island</span>
+            <span>Top Mini-Bar on All Tabs</span>
           </div>
           <ToggleSwitch
-            label="HyperOS Top Island (All Tabs)"
+            label="Top Mini-Bar on All Tabs"
             checked={polish.hyperIsland}
             onChange={(hyperIsland) => updatePolish({ hyperIsland })}
           />
         </div>
         <p className="text-[11px] leading-relaxed text-white/60">
-          Borderless top-center pill across all Chrome tabs. For native Windows
-          apps &amp; games outside Chrome, launch the standalone Windows SMTC
-          companion.
+          Shows a tiny music pill at top-center on every website. You can also
+          launch the optional Windows desktop mini-pill app:
         </p>
         <button
           type="button"
@@ -157,20 +201,11 @@ export function ToolsControls() {
           className="flex w-full items-center justify-center gap-2 rounded-lg border border-violet-400/30 bg-violet-500/20 py-1.5 text-[11px] font-semibold text-violet-100 transition hover:bg-violet-500/30"
         >
           <Monitor size={13} />
-          Launch Windows Desktop Island
+          Open Windows Desktop Pill
         </button>
       </div>
 
       <div className="space-y-2 pt-1">
-        <button
-          type="button"
-          onClick={() => void sendRuntimeMessage({ type: 'OPEN_SIDE_PANEL' })}
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.06] py-2 text-xs font-semibold text-white transition hover:bg-white/12"
-        >
-          <PanelRightOpen size={14} />
-          Open Side Panel Mini-Player
-        </button>
-
         <button
           type="button"
           onClick={() => {
@@ -180,7 +215,7 @@ export function ToolsControls() {
           className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.06] py-2 text-xs font-semibold text-white transition hover:bg-white/12"
         >
           <Search size={14} />
-          Search Lyrics
+          Look Up Lyrics on Google
         </button>
 
         {nowPlaying.videoId && (
@@ -195,7 +230,7 @@ export function ToolsControls() {
             className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.06] py-2 text-xs font-semibold text-white transition hover:bg-white/12"
           >
             <ExternalLink size={14} />
-            Open in YouTube
+            Watch on Regular YouTube
           </button>
         )}
 
@@ -205,7 +240,7 @@ export function ToolsControls() {
           className="flex w-full items-center justify-center gap-2 rounded-xl border border-rose-500/25 bg-rose-500/10 py-2 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20"
         >
           <RotateCcw size={14} />
-          Reset All Settings to Default
+          Reset Everything to Defaults
         </button>
       </div>
     </div>

@@ -13,14 +13,26 @@ import type { FetchLyricsResponse, LyricsData } from '../../shared/types';
 import { getVideoIdFromPage } from '../dom/ytmSelectors';
 import {
   type ScrapedDomRecord,
+  type YtmNativeLyricsResult,
   fetchYtmLyricsByVideoId,
   scrapeStrictYtmLyricsDom,
 } from './ytmNativeLyrics';
 
 const MAX_CACHE_ENTRIES = 120;
+const LYRICS_MESSAGE_TIMEOUT_MS = 6500;
+const LOADING_WATCHDOG_MS = 12000;
+
+function cleanArtistForLookup(raw: string): string {
+  return raw
+    .replace(/\s*-\s*topic$/i, '')
+    .replace(/\s*(feat\.|ft\.|featuring)\s+.+$/i, '')
+    .trim();
+}
 
 export class LyricsService {
-  private debounceId: number | null = null;
+  private debounceId: ReturnType<typeof setTimeout> | null = null;
+  private watchdogId: ReturnType<typeof setTimeout> | null = null;
+  private requestSeq = 0;
   private lastTrackKey = '';
   private lastLoadedVideoId: string | null = null;
   private prevTrackVideoId: string | null = null;
@@ -40,23 +52,34 @@ export class LyricsService {
         prevState.nowPlaying.artist
       );
 
+      if (state.lyricsRetryNonce !== prevState.lyricsRetryNonce && currKey) {
+        this.lastTrackKey = '';
+        this.retriedLateVideoIdForKey = currKey;
+        const store = useSuperMusicStore.getState();
+        store.setLyrics(null);
+        store.setLyricsLoading(true);
+        this.armWatchdog(this.requestSeq + 1);
+        this.scheduleFetch(60);
+        return;
+      }
+
       if (currKey !== prevKey) {
-        if (this.debounceId !== null) {
-          window.clearTimeout(this.debounceId);
-          this.debounceId = null;
-        }
+        this.clearDebounce();
         if (prevKey) {
           this.prevTrackVideoId =
             prevState.nowPlaying.videoId || this.lastLoadedVideoId;
         }
+        this.requestSeq++;
         this.lastTrackKey = '';
         this.retriedLateVideoIdForKey = '';
         const store = useSuperMusicStore.getState();
         store.setLyrics(null);
         if (currKey) {
           store.setLyricsLoading(true);
+          this.armWatchdog(this.requestSeq);
           this.scheduleFetch();
         } else {
+          this.clearWatchdog();
           store.setLyricsLoading(false);
         }
       } else if (
@@ -86,72 +109,125 @@ export class LyricsService {
 
   destroy(): void {
     this.destroyed = true;
-    if (this.debounceId !== null) {
-      window.clearTimeout(this.debounceId);
-      this.debounceId = null;
-    }
+    this.requestSeq++;
+    this.clearDebounce();
+    this.clearWatchdog();
     this.unsubStore?.();
   }
 
-  private scheduleFetch(): void {
+  private clearDebounce(): void {
     if (this.debounceId !== null) {
-      window.clearTimeout(this.debounceId);
+      globalThis.clearTimeout(this.debounceId);
+      this.debounceId = null;
     }
-    this.debounceId = window.setTimeout(() => {
+  }
+
+  private clearWatchdog(): void {
+    if (this.watchdogId !== null) {
+      globalThis.clearTimeout(this.watchdogId);
+      this.watchdogId = null;
+    }
+  }
+
+  private armWatchdog(seq: number): void {
+    this.clearWatchdog();
+    this.watchdogId = globalThis.setTimeout(() => {
+      if (this.destroyed || this.requestSeq !== seq) return;
+      const store = useSuperMusicStore.getState();
+      if (store.lyricsLoading) {
+        store.setLyricsLoading(false);
+      }
+    }, LOADING_WATCHDOG_MS);
+  }
+
+  private scheduleFetch(delayMs = 340): void {
+    this.clearDebounce();
+    this.debounceId = globalThis.setTimeout(() => {
+      this.debounceId = null;
       void this.loadForCurrentTrack();
-    }, 340);
+    }, delayMs);
   }
 
   private async readCache(key: string): Promise<LyricsData | null> {
     if (typeof chrome === 'undefined' || !chrome.storage?.local) return null;
     return new Promise((resolve) => {
-      chrome.storage.local.get([STORAGE_KEYS.LYRICS_CACHE], (res) => {
-        const cache = res[STORAGE_KEYS.LYRICS_CACHE] as
-          | Record<string, LyricsData>
-          | undefined;
-        resolve(cache?.[key] ?? null);
-      });
-    });
-  }
-
-  private async writeCache(entry: LyricsData): Promise<void> {
-    if (typeof chrome === 'undefined' || !chrome.storage?.local) return;
-    chrome.storage.local.get([STORAGE_KEYS.LYRICS_CACHE], (res) => {
-      const cache =
-        (res[STORAGE_KEYS.LYRICS_CACHE] as Record<string, LyricsData>) ?? {};
-      const next: Record<string, LyricsData> = {
-        ...cache,
-        [entry.trackKey]: entry,
+      let settled = false;
+      const finish = (entry: LyricsData | null) => {
+        if (settled) return;
+        settled = true;
+        globalThis.clearTimeout(timerId);
+        resolve(entry);
       };
-      const keys = Object.keys(next);
-      if (keys.length > MAX_CACHE_ENTRIES) {
-        keys
-          .sort(
-            (a, b) => (next[a]?.fetchedAt ?? 0) - (next[b]?.fetchedAt ?? 0)
-          )
-          .slice(0, keys.length - MAX_CACHE_ENTRIES)
-          .forEach((oldKey) => {
-            delete next[oldKey];
-          });
+      const timerId = globalThis.setTimeout(() => finish(null), 1500);
+
+      try {
+        chrome.storage.local.get([STORAGE_KEYS.LYRICS_CACHE], (res) => {
+          if (chrome.runtime?.lastError || !res) {
+            finish(null);
+            return;
+          }
+          const cache = res[STORAGE_KEYS.LYRICS_CACHE] as
+            | Record<string, LyricsData>
+            | undefined;
+          finish(cache?.[key] ?? null);
+        });
+      } catch {
+        finish(null);
       }
-      void chrome.storage.local.set({ [STORAGE_KEYS.LYRICS_CACHE]: next });
     });
   }
 
-  private isStillCurrentTrack(trackKey: string): boolean {
-    if (this.destroyed) return false;
+  private writeCache(entry: LyricsData): void {
+    if (typeof chrome === 'undefined' || !chrome.storage?.local) return;
+    try {
+      chrome.storage.local.get([STORAGE_KEYS.LYRICS_CACHE], (res) => {
+        if (chrome.runtime?.lastError) return;
+        const cache =
+          (res?.[STORAGE_KEYS.LYRICS_CACHE] as Record<string, LyricsData>) ??
+          {};
+        const next: Record<string, LyricsData> = {
+          ...cache,
+          [entry.trackKey]: entry,
+        };
+        const keys = Object.keys(next);
+        if (keys.length > MAX_CACHE_ENTRIES) {
+          keys
+            .sort(
+              (a, b) => (next[a]?.fetchedAt ?? 0) - (next[b]?.fetchedAt ?? 0)
+            )
+            .slice(0, keys.length - MAX_CACHE_ENTRIES)
+            .forEach((oldKey) => {
+              delete next[oldKey];
+            });
+        }
+        try {
+          void chrome.storage.local.set({ [STORAGE_KEYS.LYRICS_CACHE]: next });
+        } catch {
+          // Ignore quota / context invalidation write failures
+        }
+      });
+    } catch {
+      // Ignore storage read failures
+    }
+  }
+
+  private isCurrentRequest(trackKey: string, seq: number): boolean {
+    if (this.destroyed || this.requestSeq !== seq) return false;
     const latest = useSuperMusicStore.getState().nowPlaying;
     return makeLyricsTrackKey(latest.title, latest.artist) === trackKey;
   }
 
-  private async resolveFreshVideoId(trackKey: string): Promise<string | null> {
+  private async resolveFreshVideoId(
+    trackKey: string,
+    seq: number
+  ): Promise<string | null> {
     let vid =
       getVideoIdFromPage() || useSuperMusicStore.getState().nowPlaying.videoId;
 
     // Guard against reading the previous song's videoId right after track switch
     if (vid && this.prevTrackVideoId && vid === this.prevTrackVideoId) {
-      await new Promise((r) => window.setTimeout(r, 420));
-      if (!this.isStillCurrentTrack(trackKey)) return null;
+      await new Promise((r) => globalThis.setTimeout(r, 420));
+      if (!this.isCurrentRequest(trackKey, seq)) return null;
       vid =
         getVideoIdFromPage() ||
         useSuperMusicStore.getState().nowPlaying.videoId;
@@ -166,119 +242,179 @@ export class LyricsService {
     return vid ?? null;
   }
 
+  private parseLrcLibResponse(
+    trackKey: string,
+    response: FetchLyricsResponse | undefined
+  ): { synced: LyricsData | null; plain: LyricsData | null } {
+    if (!response?.ok) {
+      return { synced: null, plain: null };
+    }
+
+    let synced: LyricsData | null = null;
+    let plain: LyricsData | null = null;
+
+    if (response.syncedLyrics) {
+      const lines = parseLrc(response.syncedLyrics);
+      if (lines.length > 0) {
+        synced = {
+          trackKey,
+          synced: true,
+          lines,
+          source: 'lrclib',
+          fetchedAt: Date.now(),
+        };
+      }
+    }
+    if (!synced && response.plainLyrics) {
+      const lines = parsePlainLyrics(response.plainLyrics);
+      if (lines.length > 0) {
+        plain = {
+          trackKey,
+          synced: false,
+          lines,
+          source: 'lrclib',
+          fetchedAt: Date.now(),
+        };
+      }
+    }
+
+    return { synced, plain };
+  }
+
   private async loadForCurrentTrack(): Promise<void> {
     if (this.destroyed) return;
     const { nowPlaying } = useSuperMusicStore.getState();
     const cleanTitle = cleanTrackTitle(nowPlaying.title);
-    const artist = nowPlaying.artist.trim();
-    const trackKey = makeLyricsTrackKey(nowPlaying.title, artist);
+    const artist = cleanArtistForLookup(nowPlaying.artist);
+    const trackKey = makeLyricsTrackKey(nowPlaying.title, nowPlaying.artist);
 
-    if (!trackKey || trackKey === this.lastTrackKey) return;
-    this.lastTrackKey = trackKey;
-
-    const store = useSuperMusicStore.getState();
-    store.setLyricsLoading(true);
-
-    const cached = await this.readCache(trackKey);
-    if (!this.isStillCurrentTrack(trackKey)) return;
-
-    if (cached && cached.lines.length > 0) {
-      store.setLyrics(cached);
-      store.setLyricsLoading(false);
+    if (!trackKey) {
+      useSuperMusicStore.getState().setLyricsLoading(false);
+      return;
+    }
+    if (trackKey === this.lastTrackKey) {
+      // Ensure stale loading spinners cannot persist on repeated invocations
+      if (useSuperMusicStore.getState().lyricsLoading) {
+        useSuperMusicStore.getState().setLyricsLoading(false);
+      }
       return;
     }
 
-    // 1. Primary: LRCLIB (synced LRC preferred, then plain)
-    const response = await sendRuntimeMessage<FetchLyricsResponse>({
-      type: 'FETCH_LYRICS',
-      title: cleanTitle,
-      artist,
-      album: nowPlaying.album,
-      duration: nowPlaying.duration,
-    });
+    this.lastTrackKey = trackKey;
+    const seq = ++this.requestSeq;
+    const store = useSuperMusicStore.getState();
+    store.setLyricsLoading(true);
+    this.armWatchdog(seq);
 
-    if (!this.isStillCurrentTrack(trackKey)) return;
+    try {
+      const cached = await this.readCache(trackKey);
+      if (!this.isCurrentRequest(trackKey, seq)) return;
 
-    let result: LyricsData | null = null;
-
-    if (response?.ok) {
-      if (response.syncedLyrics) {
-        const lines = parseLrc(response.syncedLyrics);
-        if (lines.length > 0) {
-          result = {
-            trackKey,
-            synced: true,
-            lines,
-            source: 'lrclib',
-            fetchedAt: Date.now(),
-          };
-        }
-      }
-      if (!result && response.plainLyrics) {
-        const lines = parsePlainLyrics(response.plainLyrics);
-        if (lines.length > 0) {
-          result = {
-            trackKey,
-            synced: false,
-            lines,
-            source: 'lrclib',
-            fetchedAt: Date.now(),
-          };
-        }
-      }
-    }
-
-    // 2. Fallback: YouTube Music's own native lyrics strictly for THIS track's videoId
-    if (!result) {
-      const videoId = await this.resolveFreshVideoId(trackKey);
-      if (!this.isStillCurrentTrack(trackKey)) return;
-
-      let shouldTryDomFallback = false;
-
-      if (videoId) {
-        const nativeRes = await fetchYtmLyricsByVideoId(videoId);
-        if (!this.isStillCurrentTrack(trackKey)) return;
-
-        if (nativeRes.status === 'found') {
-          result = {
-            trackKey,
-            synced: nativeRes.synced,
-            lines: nativeRes.lines,
-            source: 'ytm',
-            fetchedAt: Date.now(),
-          };
-        } else if (nativeRes.status === 'error') {
-          // Only try strict DOM fallback when Innertube errored (never when YTM confirmed unavailable)
-          shouldTryDomFallback = true;
-        }
-      } else {
-        shouldTryDomFallback = true;
+      if (cached && cached.lines.length > 0) {
+        store.setLyrics(cached);
+        return;
       }
 
-      if (!result && shouldTryDomFallback) {
+      // Fetch LRCLIB and YouTube Music native lyrics in parallel so slow/blocked
+      // external requests never stall YouTube Music's own instant same-origin lyrics.
+      const lrcPromise = sendRuntimeMessage<FetchLyricsResponse>(
+        {
+          type: 'FETCH_LYRICS',
+          title: cleanTitle,
+          artist,
+          album: nowPlaying.album,
+          duration: nowPlaying.duration,
+        },
+        LYRICS_MESSAGE_TIMEOUT_MS
+      );
+
+      const ytmPromise = (async (): Promise<{
+        videoId: string | null;
+        res: YtmNativeLyricsResult | null;
+      }> => {
+        const videoId = await this.resolveFreshVideoId(trackKey, seq);
+        if (!videoId || !this.isCurrentRequest(trackKey, seq)) {
+          return { videoId: null, res: null };
+        }
+        const res = await fetchYtmLyricsByVideoId(videoId);
+        return { videoId, res };
+      })();
+
+      const [lrcSettled, ytmSettled] = await Promise.allSettled([
+        lrcPromise,
+        ytmPromise,
+      ]);
+
+      if (!this.isCurrentRequest(trackKey, seq)) return;
+
+      const lrcParsed =
+        lrcSettled.status === 'fulfilled'
+          ? this.parseLrcLibResponse(trackKey, lrcSettled.value)
+          : { synced: null, plain: null };
+
+      const ytmValue =
+        ytmSettled.status === 'fulfilled'
+          ? ytmSettled.value
+          : { videoId: null, res: null };
+      const ytmRes = ytmValue.res;
+      const ytmLyrics: LyricsData | null =
+        ytmRes?.status === 'found' && ytmRes.lines.length > 0
+          ? {
+              trackKey,
+              synced: ytmRes.synced,
+              lines: ytmRes.lines,
+              source: 'ytm',
+              fetchedAt: Date.now(),
+            }
+          : null;
+
+      let result: LyricsData | null =
+        lrcParsed.synced ??
+        (ytmLyrics?.synced ? ytmLyrics : null) ??
+        lrcParsed.plain ??
+        ytmLyrics;
+
+      // Strict DOM fallback ONLY if no online/Innertube source succeeded and YTM wasn't definitively absent
+      const shouldTryDomFallback =
+        !result && (!ytmValue.videoId || ytmRes?.status === 'error');
+      if (shouldTryDomFallback) {
         const scraped = scrapeStrictYtmLyricsDom(trackKey, this.lastDomRecord);
         if (scraped) {
           this.lastDomRecord = { trackKey, text: scraped.rawText };
           result = scraped.lyrics;
         }
       }
+
+      if (!this.isCurrentRequest(trackKey, seq)) return;
+
+      const finalLyrics: LyricsData = result ?? {
+        trackKey,
+        synced: false,
+        lines: [],
+        source: 'none',
+        fetchedAt: Date.now(),
+      };
+
+      if (finalLyrics.lines.length > 0) {
+        this.writeCache(finalLyrics);
+      }
+
+      useSuperMusicStore.getState().setLyrics(finalLyrics);
+    } catch {
+      if (!this.destroyed && this.requestSeq === seq) {
+        useSuperMusicStore.getState().setLyrics({
+          trackKey,
+          synced: false,
+          lines: [],
+          source: 'none',
+          fetchedAt: Date.now(),
+        });
+      }
+    } finally {
+      if (!this.destroyed && this.requestSeq === seq) {
+        this.clearWatchdog();
+        useSuperMusicStore.getState().setLyricsLoading(false);
+      }
     }
-
-    if (!this.isStillCurrentTrack(trackKey)) return;
-
-    const finalLyrics: LyricsData = result ?? {
-      trackKey,
-      synced: false,
-      lines: [],
-      source: 'none',
-      fetchedAt: Date.now(),
-    };
-
-    if (finalLyrics.lines.length > 0) {
-      void this.writeCache(finalLyrics);
-    }
-
-    useSuperMusicStore.getState().setLyrics(finalLyrics);
-    useSuperMusicStore.getState().setLyricsLoading(false);
   }
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import {
   ArrowLeft,
+  ChevronDown,
   Disc3,
   ExternalLink,
   Film,
@@ -18,9 +19,16 @@ import type {
   TrackArtistCandidate,
 } from '../../lib/artist/ytmArtistParser';
 import { oklchToCss } from '../../lib/color/oklch';
-import { buildFontFaceCss, UI_FONT_FAMILY } from '../../lib/fonts/fontLoader';
+import {
+  ensureShadowPlusJakartaCss,
+  UI_FONT_FAMILY,
+} from '../../lib/fonts/fontLoader';
 import { sendRuntimeMessage, useSuperMusicStore } from '../../shared/store';
-import { getVideoElement, getVideoIdFromPage } from '../dom/ytmSelectors';
+import {
+  getVideoElement,
+  getVideoIdFromPage,
+  syncNativeAvMode,
+} from '../dom/ytmSelectors';
 import {
   fetchAlbumDetail,
   fetchArtistProfileByBrowseId,
@@ -37,11 +45,14 @@ type ArtistSectionTab = 'all' | 'songs' | 'albums' | 'videos' | 'similar' | 'abo
 const CINEMA_MEDIA_CSS = /* css */ `
   :host {
     all: initial;
-    font-family: ${UI_FONT_FAMILY};
+    font-family: ${UI_FONT_FAMILY} !important;
     -webkit-font-smoothing: antialiased;
   }
-  * {
+  *,
+  *::before,
+  *::after {
     box-sizing: border-box;
+    font-family: inherit;
   }
   button {
     font-family: inherit;
@@ -92,7 +103,13 @@ const CINEMA_MEDIA_CSS = /* css */ `
     overflow: hidden;
     border: 1px solid rgb(255 255 255 / 0.22);
     box-shadow: 0 18px 44px rgb(0 0 0 / 0.52);
-    transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition:
+      height 420ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .sm-cm-cover-stage--expanded .sm-cm-cover-card {
+    height: min(74%, 520px);
   }
 
   .sm-cm-cover-card:hover {
@@ -104,6 +121,41 @@ const CINEMA_MEDIA_CSS = /* css */ `
     height: 100%;
     object-fit: cover;
     display: block;
+  }
+
+  .sm-cm-back-btn {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    z-index: 12;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 38px;
+    padding: 0 14px 0 11px;
+    border-radius: 999px;
+    background: rgb(10 10 16 / 0.72);
+    border: 1px solid rgb(255 255 255 / 0.16);
+    backdrop-filter: blur(18px) saturate(170%);
+    -webkit-backdrop-filter: blur(18px) saturate(170%);
+    color: rgb(255 255 255 / 0.9);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    cursor: pointer;
+    pointer-events: auto;
+    transition:
+      background 180ms ease,
+      color 180ms ease,
+      border-color 180ms ease,
+      transform 160ms ease;
+  }
+
+  .sm-cm-back-btn:hover {
+    color: #ffffff;
+    background: rgb(24 24 34 / 0.86);
+    border-color: rgb(255 255 255 / 0.28);
+    transform: translateY(-1px);
   }
 
   .sm-cm-switcher {
@@ -165,15 +217,35 @@ const CINEMA_ARTIST_CSS = /* css */ `
     display: block;
     width: 100%;
     height: 100%;
-    font-family: ${UI_FONT_FAMILY};
+    font-family: ${UI_FONT_FAMILY} !important;
     -webkit-font-smoothing: antialiased;
   }
-  * {
+  *,
+  *::before,
+  *::after {
     box-sizing: border-box;
+    font-family: inherit;
   }
   button, a {
     font-family: inherit;
     -webkit-font-smoothing: antialiased;
+  }
+
+  .sm-ca-shell {
+    position: relative;
+    width: 100%;
+    height: 100%;
+  }
+
+  .sm-ca-shell--collapsed {
+    pointer-events: none;
+  }
+
+  .sm-ca-fold-clip {
+    width: 100%;
+    height: 100%;
+    border-radius: 24px;
+    overflow: hidden;
   }
 
   .sm-ca-card {
@@ -190,13 +262,92 @@ const CINEMA_ARTIST_CSS = /* css */ `
     -webkit-backdrop-filter: blur(20px) saturate(165%);
     box-shadow: none;
     color: var(--ca-ink-1, #f8fafc);
-    transition: background 420ms ease, border-color 300ms ease;
+    transition:
+      background 420ms ease,
+      border-color 300ms ease,
+      opacity 260ms ease,
+      transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .sm-ca-shell--collapsed .sm-ca-card {
+    opacity: 0;
+    transform: translateY(18px) scale(0.985);
+    pointer-events: none;
+  }
+
+  .sm-ca-fold-btn {
+    position: absolute;
+    top: 5px;
+    left: 50%;
+    transform: translate(-50%, 0);
+    z-index: 25;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 22px;
+    padding: 0 11px;
+    border-radius: 999px;
+    border: 1px solid var(--ca-border, rgb(255 255 255 / 0.14));
+    background: var(--ca-tile-bg, rgb(255 255 255 / 0.08));
+    color: var(--ca-ink-2, rgb(241 245 249 / 0.78));
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    cursor: pointer;
+    pointer-events: auto;
+    white-space: nowrap;
+    max-width: 240px;
+    transition:
+      transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
+      height 300ms ease,
+      padding 300ms ease,
+      background 260ms ease,
+      border-color 220ms ease,
+      color 220ms ease,
+      box-shadow 260ms ease;
+  }
+
+  .sm-ca-fold-btn:hover {
+    background: var(--ca-tile-hover, rgb(255 255 255 / 0.16));
+    border-color: var(--ca-accent-border, rgb(255 255 255 / 0.34));
+    color: var(--ca-ink-1, #ffffff);
+  }
+
+  .sm-ca-fold-btn--collapsed {
+    transform: translate(-50%, -46px);
+    height: 28px;
+    padding: 0 13px;
+    font-size: 11.5px;
+    background: rgb(10 10 16 / 0.74);
+    border-color: rgb(255 255 255 / 0.18);
+    color: rgb(255 255 255 / 0.92);
+    backdrop-filter: blur(18px) saturate(170%);
+    -webkit-backdrop-filter: blur(18px) saturate(170%);
+    box-shadow: 0 10px 28px rgb(0 0 0 / 0.42);
+  }
+
+  .sm-ca-fold-btn--collapsed:hover {
+    transform: translate(-50%, -47px);
+    background: rgb(18 18 28 / 0.86);
+    border-color: var(--ca-accent-border, rgb(255 255 255 / 0.36));
+    color: #ffffff;
+  }
+
+  .sm-ca-fold-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .sm-ca-fold-btn--collapsed .sm-ca-fold-icon {
+    transform: rotate(180deg);
   }
 
   /* Pinned Artist Page Header */
   .sm-ca-top {
     flex-shrink: 0;
-    padding: 16px 20px 12px;
+    padding: 26px 20px 12px;
     border-bottom: 1px solid var(--ca-divider, rgb(255 255 255 / 0.08));
     display: flex;
     flex-direction: column;
@@ -723,46 +874,11 @@ const CINEMA_ARTIST_CSS = /* css */ `
   }
 `;
 
-function syncNativeAvMode(mode: 'video' | 'cover'): void {
-  // Cover mode renders our instant Hi-Res Cover Stage over the player without
-  // reloading YouTube Music's media stream, so switching Video -> Cover never pauses audio!
-  if (mode === 'cover') return;
-
-  const toggle = document.querySelector<HTMLElement>('ytmusic-av-toggle');
-  if (!toggle) return;
-  const current = toggle.getAttribute('playback-mode');
-  if (current === 'OMV_PREFERRED') return;
-
-  const btn = toggle.querySelector<HTMLElement>('.video-button');
-  if (!btn || btn.hasAttribute('disabled')) return;
-
-  const video = getVideoElement();
-  const wasPlaying = Boolean(video && !video.paused && !video.ended);
-
-  // Signal AudioEngine that this emptied event is an AV stream switch, not a song change
-  document.documentElement.dataset.smAvSwitchingUntil = String(
-    Date.now() + 2000
-  );
-
-  btn.click();
-
-  if (wasPlaying) {
-    const resumePlayback = () => {
-      const v = getVideoElement();
-      if (v && v.paused && !v.ended) {
-        void v.play().catch(() => {});
-      }
-    };
-    const vNow = getVideoElement();
-    vNow?.addEventListener('loadeddata', resumePlayback, { once: true });
-    vNow?.addEventListener('canplay', resumePlayback, { once: true });
-    window.setTimeout(resumePlayback, 280);
-    window.setTimeout(resumePlayback, 750);
-  }
-}
-
 function CinemaMediaOverlay() {
   const mediaView = useSuperMusicStore((s) => s.settings.polish.cinemaMediaView);
+  const artistCollapsed = useSuperMusicStore(
+    (s) => s.settings.polish.cinemaArtistCollapsed
+  );
   const updatePolish = useSuperMusicStore((s) => s.updatePolish);
   const nowPlaying = useSuperMusicStore((s) => s.nowPlaying);
   const palette = useSuperMusicStore((s) => s.palette);
@@ -793,7 +909,11 @@ function CinemaMediaOverlay() {
       }
     >
       {mediaView === 'cover' && (
-        <div className="sm-cm-cover-stage">
+        <div
+          className={`sm-cm-cover-stage ${
+            artistCollapsed ? 'sm-cm-cover-stage--expanded' : ''
+          }`}
+        >
           {cover && (
             <img
               src={cover}
@@ -829,6 +949,17 @@ function CinemaMediaOverlay() {
         </div>
       )}
 
+      <button
+        type="button"
+        className="sm-cm-back-btn"
+        onClick={() => updatePolish({ cinemaMode: false })}
+        title="Exit Cinema Mode (Esc)"
+        aria-label="Back to YouTube Music"
+      >
+        <ArrowLeft size={14} />
+        <span>Back</span>
+      </button>
+
       <div className="sm-cm-switcher" role="group" aria-label="Cinema media view">
         <button
           type="button"
@@ -859,6 +990,10 @@ function CinemaArtistProfileCard() {
   const nowPlaying = useSuperMusicStore((s) => s.nowPlaying);
   const palette = useSuperMusicStore((s) => s.palette);
   const theme = useSuperMusicStore((s) => s.settings.theme);
+  const artistCollapsed = useSuperMusicStore(
+    (s) => s.settings.polish.cinemaArtistCollapsed
+  );
+  const updatePolish = useSuperMusicStore((s) => s.updatePolish);
 
   const [profile, setProfile] = useState<ArtistProfileData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -1049,6 +1184,17 @@ function CinemaArtistProfileCard() {
   const showSection = (sec: Exclude<ArtistSectionTab, 'all'>) =>
     activeTab === 'all' || activeTab === sec;
 
+  const toggleCollapsed = () => {
+    const next = !artistCollapsed;
+    const host = document.getElementById(ARTIST_HOST_ID);
+    if (host) {
+      host.dataset.collapsed = next ? 'true' : 'false';
+    }
+    updatePolish({ cinemaArtistCollapsed: next });
+  };
+
+  let cardInner: React.ReactNode;
+
   // Inline Album / Single View right inside the bottom Cinema card
   if (openedAlbum) {
     const albumArt =
@@ -1064,8 +1210,8 @@ function CinemaArtistProfileCard() {
       openedAlbum.detail?.playlistId || openedAlbum.release.playlistId;
     const tracks = openedAlbum.detail?.tracks ?? [];
 
-    return (
-      <div className="sm-ca-card" style={styleVars}>
+    cardInner = (
+      <>
         <div className="sm-ca-top">
           <div className="sm-ca-header">
             <button
@@ -1155,12 +1301,11 @@ function CinemaArtistProfileCard() {
             <span>No playable tracks found in this release</span>
           </div>
         )}
-      </div>
+      </>
     );
-  }
-
-  return (
-    <div className="sm-ca-card" style={styleVars}>
+  } else {
+    cardInner = (
+      <>
       <div className="sm-ca-top">
         <div className="sm-ca-header">
           {customArtist && (
@@ -1593,6 +1738,40 @@ function CinemaArtistProfileCard() {
           <span>No linked artist catalog available for this track</span>
         </div>
       )}
+      </>
+    );
+  }
+
+  return (
+    <div
+      className={`sm-ca-shell ${
+        artistCollapsed ? 'sm-ca-shell--collapsed' : ''
+      }`}
+      style={styleVars}
+    >
+      <button
+        type="button"
+        className={`sm-ca-fold-btn ${
+          artistCollapsed ? 'sm-ca-fold-btn--collapsed' : ''
+        }`}
+        onClick={toggleCollapsed}
+        aria-expanded={!artistCollapsed}
+        aria-label={artistCollapsed ? 'Show Artist Page' : 'Hide Artist Page'}
+        title={
+          artistCollapsed
+            ? 'Show Artist Page'
+            : 'Fold down Artist Page & expand video'
+        }
+      >
+        <span className="sm-ca-fold-icon" aria-hidden="true">
+          <ChevronDown size={13} />
+        </span>
+        <span>{artistCollapsed ? 'Show Artist' : 'Hide Artist'}</span>
+      </button>
+
+      <div className="sm-ca-fold-clip">
+        <div className="sm-ca-card">{cardInner}</div>
+      </div>
     </div>
   );
 }
@@ -1604,6 +1783,7 @@ export class CinemaStudioController {
   private artistRoot: Root | null = null;
   private unsubStore: (() => void) | null = null;
   private checkTimer: number | null = null;
+  private resizeTimer: number | null = null;
   private onNavigate: (() => void) | null = null;
 
   start(): void {
@@ -1616,6 +1796,18 @@ export class CinemaStudioController {
         state.playerUiState !== prevState.playerUiState
       ) {
         this.syncMount();
+      } else if (
+        state.settings.polish.cinemaArtistCollapsed !==
+        prevState.settings.polish.cinemaArtistCollapsed
+      ) {
+        this.syncCollapsedAttr();
+        if (this.resizeTimer !== null) {
+          window.clearTimeout(this.resizeTimer);
+        }
+        this.resizeTimer = window.setTimeout(() => {
+          this.resizeTimer = null;
+          window.dispatchEvent(new Event('resize'));
+        }, 440);
       }
     });
 
@@ -1636,7 +1828,18 @@ export class CinemaStudioController {
       window.clearInterval(this.checkTimer);
       this.checkTimer = null;
     }
+    if (this.resizeTimer !== null) {
+      window.clearTimeout(this.resizeTimer);
+      this.resizeTimer = null;
+    }
     this.unmountAll();
+  }
+
+  private syncCollapsedAttr(): void {
+    if (!this.artistHost) return;
+    const collapsed =
+      useSuperMusicStore.getState().settings.polish.cinemaArtistCollapsed;
+    this.artistHost.dataset.collapsed = collapsed ? 'true' : 'false';
   }
 
   private syncMount(): void {
@@ -1650,10 +1853,7 @@ export class CinemaStudioController {
       return;
     }
 
-    const fontCss =
-      typeof chrome !== 'undefined' && chrome.runtime?.getURL
-        ? buildFontFaceCss((p) => chrome.runtime.getURL(p))
-        : '';
+    const fontCss = ensureShadowPlusJakartaCss(document);
 
     const playerBox = document.querySelector<HTMLElement>(
       '#player.ytmusic-player-page'
@@ -1684,6 +1884,9 @@ export class CinemaStudioController {
       document.getElementById(ARTIST_HOST_ID)?.remove();
       const host = document.createElement('div');
       host.id = ARTIST_HOST_ID;
+      host.dataset.collapsed = state.settings.polish.cinemaArtistCollapsed
+        ? 'true'
+        : 'false';
       const shadow = host.attachShadow({ mode: 'open' });
       const style = document.createElement('style');
       style.textContent = `${fontCss}\n${CINEMA_ARTIST_CSS}`;
@@ -1696,6 +1899,8 @@ export class CinemaStudioController {
       this.artistRoot = createRoot(mount);
       this.artistRoot.render(<CinemaArtistProfileCard />);
     }
+
+    this.syncCollapsedAttr();
   }
 
   private unmountAll(): void {

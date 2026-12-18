@@ -6,25 +6,17 @@ import {
 } from '../../lib/color/videoFramePalette';
 import { useSuperMusicStore } from '../../shared/store';
 import type { ExtractedPalette } from '../../shared/types';
-import { getPlayerElement, getVideoElement, isAdPlaying } from './ytmSelectors';
+import {
+  getVideoElement,
+  isAdPlaying,
+  isAudioOnlyMode,
+} from './ytmSelectors';
 
 const SAMPLE_W = 48;
 const SAMPLE_H = 27;
 const SAMPLE_INTERVAL_MS = 750;
 const STORAGE_PERSIST_MS = 2500;
 const COMMIT_DELTA_THRESHOLD = 0.028;
-
-function isAudioOnlyMode(): boolean {
-  const avToggle = document.querySelector<HTMLElement>('ytmusic-av-toggle');
-  if (avToggle?.getAttribute('playback-mode') === 'ATV_PREFERRED') {
-    return true;
-  }
-  const player = getPlayerElement();
-  if (player?.getAttribute('playback-mode') === 'ATV_PREFERRED') {
-    return true;
-  }
-  return false;
-}
 
 /**
  * Samples live `<video>` frames while a YouTube Music video is playing and

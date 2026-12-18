@@ -90,15 +90,42 @@ describe('buildThemeCss', () => {
     expect(structCss).toContain('ytmusic-card-shelf-renderer .card-content-container');
     expect(structCss).toContain('padding: 8px 18px !important;');
     expect(structCss).toContain('ytmusic-chip-cloud-renderer #chips::-webkit-scrollbar');
+    expect(structCss).toContain('--yt-font-family:');
+    expect(structCss).toContain('ytmusic-app *');
   });
 
-  it('builds equal-height curved Video/Cover + Artist Profile split in Cinema Mode', () => {
+  it('builds equal-height curved Video/Cover + foldable Artist Profile split and clean right menu spacing in Cinema Mode', () => {
     const settings = structuredClone(DEFAULT_SETTINGS);
     settings.polish.cinemaMode = true;
     const css = buildStructuralThemeCss(settings, 'PLAYER_PAGE_OPEN');
     expect(css).toContain('#main-panel.ytmusic-player-page');
     expect(css).toContain('#sm-cinema-artist-host');
+    expect(css).toContain('#sm-cinema-artist-host[data-collapsed="true"]');
+    expect(css).toContain('object-position: center center !important;');
     expect(css).toContain('border-radius: 24px !important;');
     expect(css).toContain('flex: 1 1 0 !important;');
+    expect(css).toMatch(
+      /#side-panel\.ytmusic-player-page[\s\S]*?box-sizing:\s*border-box\s*!important;/
+    );
+    expect(css).toContain('var(--ytmusic-player-bar-height, 72px) - 28px');
+  });
+
+  it('neutralizes all card-shelf dark scrims and preserves Light/Frosted card text contrast', () => {
+    const settings = structuredClone(DEFAULT_SETTINGS);
+    settings.theme.active = 'frosted';
+    settings.theme.appearance = 'light';
+    settings.theme.spicetifySkin = 'bloom';
+    settings.polish.glassPlaylistBoxes = true;
+
+    const css = buildStructuralThemeCss(settings, 'PLAYER_BAR_ONLY');
+
+    expect(css).toContain('--yt-spec-static-overlay-background-heavy: transparent !important;');
+    expect(css).toContain('ytmusic-card-shelf-renderer [class*="gradient"]');
+    expect(css).toContain('ytmusic-card-shelf-renderer [class*="scrim"]');
+    expect(css).toContain('ytmusic-card-shelf-renderer [class*="underglow"]');
+    expect(css).toContain('ytmusic-card-shelf-renderer .card-container .card-content-container');
+    expect(css).toContain('z-index: 2 !important;');
+    expect(css).toContain('ytmusic-card-shelf-renderer .secondary-flex-columns yt-formatted-string');
+    expect(css).toContain('ytmusic-thumbnail-overlay-renderer');
   });
 });

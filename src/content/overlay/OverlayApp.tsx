@@ -1,26 +1,47 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  BookOpen,
+  Bug,
   Command,
   ExternalLink,
+  Handshake,
+  HelpCircle,
   Maximize2,
   Minimize2,
   Monitor,
   Palette,
-  PanelRightOpen,
   PictureInPicture2,
   Search,
   Sparkles,
+  Star,
   Timer,
   Wand2,
   Wrench,
   X,
 } from 'lucide-react';
+import { KeybindControls } from '../../components/KeybindControls';
+import { LanguageSelector } from '../../components/LanguageSelector';
+import { ReviewPromptBanner } from '../../components/ReviewPromptBanner';
+import { SuperMusicLogo } from '../../components/SuperMusicLogo';
+import { SupportLinksCard } from '../../components/SupportLinksCard';
 import { oklchToCss } from '../../lib/color/oklch';
 import {
   EQ_BAND_LABELS,
   VIBE_PRESETS,
 } from '../../shared/defaults';
+import { useI18n } from '../../shared/i18n';
+import {
+  formatKeyCombo,
+  getShortcutHint,
+  isTypingTarget,
+  resolveKeybindAction,
+} from '../../shared/keybinds';
+import {
+  DEVELOPER_EMAIL,
+  getChromeWebStoreReviewUrl,
+  getMailtoUrl,
+} from '../../shared/links';
 import { sendRuntimeMessage, useSuperMusicStore } from '../../shared/store';
 import type {
   EqPresetId,
@@ -35,6 +56,7 @@ import { MaximizedStage } from '../stage/MaximizedStage';
 import { ShareCardModal } from '../stage/ShareCardModal';
 import { useAudioEngine } from './AudioEngineContext';
 import { CommandPalette } from './CommandPalette';
+import { OnboardingTour } from './OnboardingTour';
 
 type DrawerTab = 'theme' | 'audio' | 'polish' | 'tools';
 
@@ -97,13 +119,18 @@ function Toggle({
 }
 
 export function OverlayApp() {
+  const { t, dir } = useI18n();
   const audioEngine = useAudioEngine();
   const [tab, setTab] = useState<DrawerTab>('theme');
   const [nowMs, setNowMs] = useState(Date.now());
+  const [shortcutToast, setShortcutToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const suppressedCodeRef = useRef<{ code: string; until: number } | null>(null);
   const [nativeNavMounted, setNativeNavMounted] = useState(() =>
     Boolean(document.getElementById('sm-nav-embed'))
   );
 
+  const hydrated = useSuperMusicStore((s) => s.hydrated);
   const settings = useSuperMusicStore((s) => s.settings);
   const palette = useSuperMusicStore((s) => s.palette);
   const nowPlaying = useSuperMusicStore((s) => s.nowPlaying);
@@ -119,6 +146,7 @@ export function OverlayApp() {
     (s) => s.setCommandPaletteOpen
   );
   const setPipOpen = useSuperMusicStore((s) => s.setPipOpen);
+  const setTourOpen = useSuperMusicStore((s) => s.setTourOpen);
   const closeShareCard = useSuperMusicStore((s) => s.closeShareCard);
 
   const updateTheme = useSuperMusicStore((s) => s.updateTheme);
@@ -140,22 +168,38 @@ export function OverlayApp() {
     return () => window.clearInterval(id);
   }, []);
 
+  // Auto-open the friendly 4-step tour once on a user's first visit to YouTube Music
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const inInput =
-        target?.tagName === 'INPUT' ||
-        target?.tagName === 'TEXTAREA' ||
-        target?.isContentEditable;
+    if (!hydrated) return;
+    if (!settings.utilities.onboardingCompleted) {
+      setTourOpen(true, 0);
+    }
+  }, [hydrated, settings.utilities.onboardingCompleted, setTourOpen]);
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setCommandPaletteOpen(!useSuperMusicStore.getState().commandPaletteOpen);
-        return;
+  useEffect(() => {
+    const showFeedback = (text: string) => {
+      setShortcutToast(text);
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
       }
+      toastTimerRef.current = window.setTimeout(() => {
+        setShortcutToast(null);
+      }, 1600);
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const s = useSuperMusicStore.getState();
+      if (s.recordingKeybind) return;
 
       if (e.key === 'Escape') {
-        const s = useSuperMusicStore.getState();
+        if (s.tourOpen) {
+          updateUtilities({ onboardingCompleted: true });
+          setTourOpen(false);
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          return;
+        }
         if (s.shareCardOpen) {
           closeShareCard();
           return;
@@ -181,38 +225,117 @@ export function OverlayApp() {
         return;
       }
 
-      if (inInput) return;
+      const action = resolveKeybindAction(e, s.settings.utilities.keybinds);
+      if (!action) return;
 
-      if (e.shiftKey && e.key.toLowerCase() === 'f' && !e.ctrlKey && !e.metaKey) {
-        e.preventDefault();
-        setStageOpen(!useSuperMusicStore.getState().stageOpen);
-      } else if (e.altKey && e.key.toLowerCase() === 's') {
-        e.preventDefault();
-        setOpen(!useSuperMusicStore.getState().drawerOpen);
-      } else if (e.altKey && e.key.toLowerCase() === 'p') {
-        e.preventDefault();
-        setPipOpen(!useSuperMusicStore.getState().pipOpen);
-      } else if (e.altKey && e.key.toLowerCase() === 'c') {
-        e.preventDefault();
-        updatePolish({
-          cinemaMode: !useSuperMusicStore.getState().settings.polish.cinemaMode,
-        });
-      } else if (e.altKey && e.key.toLowerCase() === 'v') {
-        e.preventDefault();
-        updateVisualizer({
-          enabled: !useSuperMusicStore.getState().settings.visualizer.enabled,
-        });
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      suppressedCodeRef.current = { code: e.code, until: Date.now() + 800 };
+
+      const keyHint = formatKeyCombo(
+        s.settings.utilities.keybinds.shortcuts[action]
+      );
+
+      switch (action) {
+        case 'toggleCommandPalette':
+          setCommandPaletteOpen(!s.commandPaletteOpen);
+          showFeedback(
+            `${!s.commandPaletteOpen ? 'Quick Search' : 'Search Closed'} (${keyHint})`
+          );
+          break;
+        case 'toggleDrawer':
+          setOpen(!s.drawerOpen);
+          showFeedback(
+            `${!s.drawerOpen ? 'Menu Opened' : 'Menu Closed'} (${keyHint})`
+          );
+          break;
+        case 'toggleStage':
+          setStageOpen(!s.stageOpen);
+          showFeedback(
+            `${!s.stageOpen ? 'Big Lyrics Opened' : 'Stage Closed'} (${keyHint})`
+          );
+          break;
+        case 'togglePip':
+          setPipOpen(!s.pipOpen);
+          showFeedback(
+            `${!s.pipOpen ? 'Mini Window Opened' : 'Mini Window Closed'} (${keyHint})`
+          );
+          break;
+        case 'toggleCinema': {
+          const next = !s.settings.polish.cinemaMode;
+          updatePolish({ cinemaMode: next });
+          if (
+            next &&
+            (s.playerUiState === 'PLAYER_BAR_ONLY' ||
+              s.playerUiState === 'MINIPLAYER')
+          ) {
+            document
+              .querySelector<HTMLElement>(
+                'ytmusic-player-bar .toggle-player-page-button'
+              )
+              ?.click();
+          }
+          showFeedback(
+            `Cinema Mode ${next ? 'On' : 'Off'} (${keyHint})`
+          );
+          break;
+        }
+        case 'toggleVisualizer': {
+          const next = !s.settings.visualizer.enabled;
+          updateVisualizer({ enabled: next });
+          showFeedback(
+            `Audio Visuals ${next ? 'On' : 'Off'} (${keyHint})`
+          );
+          break;
+        }
+        case 'toggleHelp':
+          setTourOpen(!s.tourOpen, 0);
+          showFeedback(
+            `${!s.tourOpen ? 'Welcome Tour' : 'Tour Closed'} (${keyHint})`
+          );
+          break;
       }
     };
 
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    const onFollowUpKey = (e: KeyboardEvent) => {
+      if (isTypingTarget(e)) return;
+      const sup = suppressedCodeRef.current;
+      if (!sup) return;
+      if (Date.now() > sup.until) {
+        suppressedCodeRef.current = null;
+        return;
+      }
+      if (e.code === sup.code) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        if (e.type === 'keyup') {
+          suppressedCodeRef.current = null;
+        }
+      }
+    };
+
+    // Use capture phase so SuperMusic intercepts keys BEFORE YouTube Music's Polymer listeners
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    window.addEventListener('keypress', onFollowUpKey, { capture: true });
+    window.addEventListener('keyup', onFollowUpKey, { capture: true });
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, { capture: true });
+      window.removeEventListener('keypress', onFollowUpKey, { capture: true });
+      window.removeEventListener('keyup', onFollowUpKey, { capture: true });
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
   }, [
     closeShareCard,
     setCommandPaletteOpen,
     setPipOpen,
     setStageOpen,
+    setTourOpen,
     updatePolish,
+    updateUtilities,
     updateVisualizer,
     setOpen,
   ]);
@@ -258,13 +381,14 @@ export function OverlayApp() {
           {open && (
             <div
               className="sm-drawer"
+              dir={dir}
               role="dialog"
               aria-label="SuperMusic Command Center"
             >
               <div className="sm-header">
                 <div className="sm-brand">
                   <div className="sm-brand-badge">
-                    <Sparkles size={14} />
+                    <SuperMusicLogo size={26} />
                   </div>
                   <div>
                     <div className="sm-brand-title">SuperMusic</div>
@@ -277,7 +401,18 @@ export function OverlayApp() {
                   <button
                     type="button"
                     className="sm-icon-btn"
-                    title="HyperOS Floating Desktop Pill (Alt+P)"
+                    title={`Help & Quick Tour${getShortcutHint(settings.utilities.keybinds, 'toggleHelp')}`}
+                    onClick={() => {
+                      setOpen(false);
+                      setTourOpen(true, 0);
+                    }}
+                  >
+                    <HelpCircle size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className="sm-icon-btn"
+                    title={`Mini Floating Window${getShortcutHint(settings.utilities.keybinds, 'togglePip')}`}
                     onClick={() => {
                       setOpen(false);
                       setPipOpen(true);
@@ -288,23 +423,13 @@ export function OverlayApp() {
                   <button
                     type="button"
                     className="sm-icon-btn"
-                    title="Maximize Stage (Shift+F)"
+                    title={`Big Lyrics Stage${getShortcutHint(settings.utilities.keybinds, 'toggleStage')}`}
                     onClick={() => {
                       setOpen(false);
                       setStageOpen(true);
                     }}
                   >
                     <Maximize2 size={13} />
-                  </button>
-                  <button
-                    type="button"
-                    className="sm-icon-btn"
-                    title="Open Side Player"
-                    onClick={() =>
-                      void sendRuntimeMessage({ type: 'OPEN_SIDE_PANEL' })
-                    }
-                  >
-                    <PanelRightOpen size={14} />
                   </button>
                   <button
                     type="button"
@@ -320,10 +445,10 @@ export function OverlayApp() {
               <div className="sm-tabs">
                 {(
                   [
-                    ['theme', 'Theme', Palette],
-                    ['audio', 'Audio', Activity],
-                    ['polish', 'Polish', Wand2],
-                    ['tools', 'Tools', Wrench],
+                    ['theme', t('tabLook'), Palette],
+                    ['audio', t('tabSound'), Activity],
+                    ['polish', t('tabFeatures'), Wand2],
+                    ['tools', t('tabTools'), Wrench],
                   ] as const
                 ).map(([id, label, Icon]) => (
                   <button
@@ -511,9 +636,15 @@ export function OverlayApp() {
 
                     <div className="sm-row">
                       <div className="sm-row-text">
-                        <span className="sm-row-title">Cinema Mode (Alt+C)</span>
+                        <span className="sm-row-title">
+                          Cinema Mode
+                          {getShortcutHint(
+                            settings.utilities.keybinds,
+                            'toggleCinema'
+                          )}
+                        </span>
                         <span className="sm-row-sub">
-                          Hide nav & sidebar in player
+                          Big video/cover + Artist Info below
                         </span>
                       </div>
                       <Toggle
@@ -612,9 +743,15 @@ export function OverlayApp() {
                     <div className="sm-row">
                       <div className="sm-row-text">
                         <span className="sm-row-title">
-                          Audio Visualizer (Alt+V)
+                          Music Visuals
+                          {getShortcutHint(
+                            settings.utilities.keybinds,
+                            'toggleVisualizer'
+                          )}
                         </span>
-                        <span className="sm-row-sub">60fps Web Audio overlay</span>
+                        <span className="sm-row-sub">
+                          Moving waves &amp; bars on player
+                        </span>
                       </div>
                       <Toggle
                         label="Visualizer"
@@ -994,6 +1131,44 @@ export function OverlayApp() {
 
                 {tab === 'tools' && (
                   <>
+                    <LanguageSelector overlayStyle />
+
+                    <ReviewPromptBanner overlayStyle />
+
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: '1fr 1fr',
+                        gap: '6px',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        className="sm-action-btn"
+                        onClick={() => {
+                          setOpen(false);
+                          setTourOpen(true, 0);
+                        }}
+                      >
+                        <HelpCircle size={13} />
+                        {t('replayTour')}
+                      </button>
+                      <button
+                        type="button"
+                        className="sm-action-btn"
+                        onClick={() =>
+                          void sendRuntimeMessage({ type: 'OPEN_WELCOME_PAGE' })
+                        }
+                      >
+                        <BookOpen size={13} />
+                        {t('fullGuide')}
+                      </button>
+                    </div>
+
+                    <SupportLinksCard overlayStyle />
+
+                    <KeybindControls compact overlayStyle />
+
                     <div>
                       <div className="sm-section-label">Sleep Timer</div>
                       <div className="sm-pill-chips">
@@ -1079,7 +1254,11 @@ export function OverlayApp() {
                       }}
                     >
                       <Maximize2 size={14} />
-                      Open Maximized Stage (Shift+F)
+                      Big Lyrics Stage
+                      {getShortcutHint(
+                        settings.utilities.keybinds,
+                        'toggleStage'
+                      )}
                     </button>
 
                     <button
@@ -1090,7 +1269,7 @@ export function OverlayApp() {
                       }}
                     >
                       <Monitor size={14} />
-                      Launch Windows Desktop Island
+                      Open Windows Desktop Pill
                     </button>
 
                     <button
@@ -1099,18 +1278,9 @@ export function OverlayApp() {
                       onClick={() => setPipOpen(!pipOpen)}
                     >
                       <PictureInPicture2 size={14} />
-                      {pipOpen ? 'Close Mini-Player' : 'Pop-out Mini-Player (Alt+P)'}
-                    </button>
-
-                    <button
-                      type="button"
-                      className="sm-action-btn"
-                      onClick={() =>
-                        void sendRuntimeMessage({ type: 'OPEN_SIDE_PANEL' })
-                      }
-                    >
-                      <PanelRightOpen size={14} />
-                      Open Side Panel Mini-Player
+                      {pipOpen
+                        ? 'Close Mini Window'
+                        : `Mini Floating Window${getShortcutHint(settings.utilities.keybinds, 'togglePip')}`}
                     </button>
 
                     <button
@@ -1149,6 +1319,58 @@ export function OverlayApp() {
                   </>
                 )}
               </div>
+
+              <div className="sm-drawer-footer">
+                <button
+                  type="button"
+                  className="sm-footer-link"
+                  onClick={() => {
+                    updateUtilities({
+                      reviewPrompt: {
+                        ...settings.utilities.reviewPrompt,
+                        dismissedOrRated: true,
+                      },
+                    });
+                    window.open(
+                      getChromeWebStoreReviewUrl(),
+                      '_blank',
+                      'noopener,noreferrer'
+                    );
+                  }}
+                >
+                  <Star size={10} />
+                  {t('rateUsBtn')}
+                </button>
+                <button
+                  type="button"
+                  className="sm-footer-link"
+                  onClick={() =>
+                    window.open(
+                      getMailtoUrl('issue'),
+                      '_blank',
+                      'noopener,noreferrer'
+                    )
+                  }
+                >
+                  <Bug size={10} />
+                  {t('reportIssueBtn')}
+                </button>
+                <button
+                  type="button"
+                  className="sm-footer-link"
+                  title={`${t('collabBtn')}: ${DEVELOPER_EMAIL}`}
+                  onClick={() =>
+                    window.open(
+                      getMailtoUrl('collab'),
+                      '_blank',
+                      'noopener,noreferrer'
+                    )
+                  }
+                >
+                  <Handshake size={10} />
+                  {t('collabBtn')}
+                </button>
+              </div>
             </div>
           )}
 
@@ -1157,7 +1379,7 @@ export function OverlayApp() {
               <button
                 type="button"
                 className="sm-pill-btn sm-pill-btn--icon"
-                title="Command Palette (Ctrl+K)"
+                title={`Quick Search${getShortcutHint(settings.utilities.keybinds, 'toggleCommandPalette')}`}
                 onClick={() => setCommandPaletteOpen(!commandPaletteOpen)}
               >
                 <Command size={14} />
@@ -1166,7 +1388,7 @@ export function OverlayApp() {
               <button
                 type="button"
                 className="sm-pill-btn sm-pill-btn--icon"
-                title="Always-on-Top Mini-Player (Alt+P)"
+                title={`Mini Floating Window${getShortcutHint(settings.utilities.keybinds, 'togglePip')}`}
                 onClick={() => setPipOpen(!pipOpen)}
               >
                 <PictureInPicture2 size={14} />
@@ -1175,7 +1397,7 @@ export function OverlayApp() {
               <button
                 type="button"
                 className="sm-pill-btn sm-pill-btn--icon"
-                title="Toggle Cinema Mode (Alt+C)"
+                title={`Cinema Mode${getShortcutHint(settings.utilities.keybinds, 'toggleCinema')}`}
                 onClick={() =>
                   updatePolish({ cinemaMode: !settings.polish.cinemaMode })
                 }
@@ -1190,21 +1412,30 @@ export function OverlayApp() {
               <button
                 type="button"
                 className="sm-pill-btn"
-                title="Expand Lyrics Stage (Shift+F)"
+                title={`Big Lyrics Stage${getShortcutHint(settings.utilities.keybinds, 'toggleStage')}`}
                 onClick={() => setStageOpen(true)}
               >
                 <Maximize2 size={13} />
-                <span>Stage</span>
+                <span>Lyrics</span>
+              </button>
+
+              <button
+                type="button"
+                className="sm-pill-btn sm-pill-btn--icon"
+                title={`Welcome Tour & Help${getShortcutHint(settings.utilities.keybinds, 'toggleHelp')}`}
+                onClick={() => setTourOpen(true, 0)}
+              >
+                <HelpCircle size={14} />
               </button>
 
               <button
                 type="button"
                 className="sm-pill-btn"
-                title="SuperMusic Controls (Alt+S)"
+                title={`Open SuperMusic Menu${getShortcutHint(settings.utilities.keybinds, 'toggleDrawer')}`}
                 onClick={() => setOpen(!open)}
               >
                 <span className="sm-pill-dot" />
-                <Sparkles size={13} />
+                <SuperMusicLogo size={16} />
                 <span>SuperMusic</span>
               </button>
             </div>
@@ -1212,6 +1443,13 @@ export function OverlayApp() {
         </div>
       )}
 
+      <OnboardingTour />
+      {shortcutToast && (
+        <div className="sm-shortcut-toast" role="status" aria-live="polite">
+          <Sparkles size={13} />
+          <span>{shortcutToast}</span>
+        </div>
+      )}
       <MaximizedStage />
       {commandPaletteOpen && <CommandPalette />}
       {shareCardOpen && <ShareCardModal />}

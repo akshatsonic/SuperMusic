@@ -13,6 +13,9 @@ import type {
   DeepPartial,
   EqPresetId,
   ExtractedPalette,
+  KeyCombo,
+  KeybindActionId,
+  KeybindSettings,
   ListeningStats,
   LyricsData,
   NowPlayingState,
@@ -49,10 +52,14 @@ interface SuperMusicStoreState {
   stageOpen: boolean;
   commandPaletteOpen: boolean;
   pipOpen: boolean;
+  tourOpen: boolean;
+  tourStep: number;
+  recordingKeybind: boolean;
   shareCardOpen: boolean;
   shareCardLines: string[];
   lyrics: LyricsData | null;
   lyricsLoading: boolean;
+  lyricsRetryNonce: number;
   stats: ListeningStats;
 
   updateTheme: (patch: Partial<ThemeSettings>) => void;
@@ -64,6 +71,9 @@ interface SuperMusicStoreState {
   updatePolish: (patch: Partial<PolishSettings>) => void;
   updateStage: (patch: Partial<StageSettings>) => void;
   updateUtilities: (patch: Partial<UtilitiesSettings>) => void;
+  updateKeybinds: (patch: Partial<KeybindSettings>) => void;
+  setKeybindShortcut: (action: KeybindActionId, combo: KeyCombo | null) => void;
+  resetKeybinds: () => void;
   setSleepTimer: (patch: Partial<SleepTimerState>) => void;
   setPalette: (palette: ExtractedPalette, persist?: boolean) => void;
   setNowPlaying: (patch: Partial<NowPlayingState>, persist?: boolean) => void;
@@ -72,10 +82,14 @@ interface SuperMusicStoreState {
   setStageOpen: (open: boolean) => void;
   setCommandPaletteOpen: (open: boolean) => void;
   setPipOpen: (open: boolean) => void;
+  setTourOpen: (open: boolean, step?: number) => void;
+  setTourStep: (step: number) => void;
+  setRecordingKeybind: (recording: boolean) => void;
   openShareCard: (lines: string[]) => void;
   closeShareCard: () => void;
   setLyrics: (lyrics: LyricsData | null) => void;
   setLyricsLoading: (loading: boolean) => void;
+  requestLyricsRetry: () => void;
   setStats: (stats: ListeningStats, persist?: boolean) => void;
   resetStats: () => void;
   resetSettings: () => void;
@@ -115,10 +129,14 @@ export const useSuperMusicStore = create<SuperMusicStoreState>((set, get) => ({
   stageOpen: false,
   commandPaletteOpen: false,
   pipOpen: false,
+  tourOpen: false,
+  tourStep: 0,
+  recordingKeybind: false,
   shareCardOpen: false,
   shareCardLines: [],
   lyrics: null,
   lyricsLoading: false,
+  lyricsRetryNonce: 0,
   stats: structuredClone(DEFAULT_STATS),
 
   updateTheme: (patch) => {
@@ -225,6 +243,57 @@ export const useSuperMusicStore = create<SuperMusicStoreState>((set, get) => ({
     writeStorage(STORAGE_KEYS.SETTINGS, next);
   },
 
+  updateKeybinds: (patch) => {
+    const cur = get().settings.utilities.keybinds;
+    const next: SuperMusicSettings = {
+      ...get().settings,
+      utilities: {
+        ...get().settings.utilities,
+        keybinds: {
+          ...cur,
+          ...patch,
+          shortcuts: {
+            ...cur.shortcuts,
+            ...(patch.shortcuts ?? {}),
+          },
+        },
+      },
+    };
+    set({ settings: next });
+    writeStorage(STORAGE_KEYS.SETTINGS, next);
+  },
+
+  setKeybindShortcut: (action, combo) => {
+    const cur = get().settings.utilities.keybinds;
+    const next: SuperMusicSettings = {
+      ...get().settings,
+      utilities: {
+        ...get().settings.utilities,
+        keybinds: {
+          ...cur,
+          shortcuts: {
+            ...cur.shortcuts,
+            [action]: combo,
+          },
+        },
+      },
+    };
+    set({ settings: next });
+    writeStorage(STORAGE_KEYS.SETTINGS, next);
+  },
+
+  resetKeybinds: () => {
+    const next: SuperMusicSettings = {
+      ...get().settings,
+      utilities: {
+        ...get().settings.utilities,
+        keybinds: structuredClone(DEFAULT_SETTINGS.utilities.keybinds),
+      },
+    };
+    set({ settings: next });
+    writeStorage(STORAGE_KEYS.SETTINGS, next);
+  },
+
   setSleepTimer: (patch) => {
     const next: SuperMusicSettings = {
       ...get().settings,
@@ -265,11 +334,20 @@ export const useSuperMusicStore = create<SuperMusicStoreState>((set, get) => ({
   setStageOpen: (stageOpen) => set({ stageOpen }),
   setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
   setPipOpen: (pipOpen) => set({ pipOpen }),
+  setTourOpen: (tourOpen, step) =>
+    set((state) => ({
+      tourOpen,
+      tourStep: typeof step === 'number' ? step : tourOpen ? 0 : state.tourStep,
+    })),
+  setTourStep: (tourStep) => set({ tourStep }),
+  setRecordingKeybind: (recordingKeybind) => set({ recordingKeybind }),
   openShareCard: (lines) =>
     set({ shareCardOpen: true, shareCardLines: lines.slice(0, 4) }),
   closeShareCard: () => set({ shareCardOpen: false }),
   setLyrics: (lyrics) => set({ lyrics }),
   setLyricsLoading: (lyricsLoading) => set({ lyricsLoading }),
+  requestLyricsRetry: () =>
+    set((state) => ({ lyricsRetryNonce: state.lyricsRetryNonce + 1 })),
 
   setStats: (stats, persist = true) => {
     set({ stats });
@@ -324,7 +402,7 @@ export const useSuperMusicStore = create<SuperMusicStoreState>((set, get) => ({
 
 /**
  * Hydrates Zustand store from chrome.storage.local and subscribes to cross-context
- * changes (content script <-> popup <-> sidepanel). Returns a cleanup callback.
+ * changes (content script <-> popup <-> welcome page). Returns a cleanup callback.
  */
 export function initStoreSync(): () => void {
   if (typeof chrome === 'undefined' || !chrome.storage?.local) {
@@ -354,7 +432,10 @@ export function initStoreSync(): () => void {
           result[STORAGE_KEYS.PALETTE] as ExtractedPalette
         );
       }
-      if (result[STORAGE_KEYS.NOW_PLAYING]) {
+      if (
+        result[STORAGE_KEYS.NOW_PLAYING] &&
+        useSuperMusicStore.getState().nowPlaying.updatedAt === 0
+      ) {
         store._applyExternalNowPlaying(
           result[STORAGE_KEYS.NOW_PLAYING] as NowPlayingState
         );
@@ -413,22 +494,33 @@ export function initStoreSync(): () => void {
 }
 
 export function sendRuntimeMessage<T = unknown>(
-  message: RuntimeMessage
+  message: RuntimeMessage,
+  timeoutMs = 9000
 ): Promise<T | undefined> {
   if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) {
     return Promise.resolve(undefined);
   }
   return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value: T | undefined) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timerId);
+      resolve(value);
+    };
+
+    const timerId = setTimeout(() => finish(undefined), timeoutMs);
+
     try {
       chrome.runtime.sendMessage(message, (response: T) => {
         if (chrome.runtime.lastError) {
-          resolve(undefined);
+          finish(undefined);
           return;
         }
-        resolve(response);
+        finish(response);
       });
     } catch {
-      resolve(undefined);
+      finish(undefined);
     }
   });
 }

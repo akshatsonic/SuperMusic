@@ -61,6 +61,8 @@ export default defineContentScript({
         executePlayerCommand(message.command, message.value);
       } else if (message.type === 'OPEN_STAGE') {
         useSuperMusicStore.getState().setStageOpen(true);
+      } else if (message.type === 'START_TOUR') {
+        useSuperMusicStore.getState().setTourOpen(true, 0);
       }
     };
     chrome.runtime.onMessage.addListener(onRuntimeMessage);

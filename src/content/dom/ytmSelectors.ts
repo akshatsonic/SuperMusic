@@ -153,6 +153,56 @@ export function readPlayerUiState(): PlayerUiState {
   }
 }
 
+export function isAudioOnlyMode(): boolean {
+  const avToggle = document.querySelector<HTMLElement>('ytmusic-av-toggle');
+  if (avToggle?.getAttribute('playback-mode') === 'ATV_PREFERRED') {
+    return true;
+  }
+  const player = getPlayerElement();
+  if (player?.getAttribute('playback-mode') === 'ATV_PREFERRED') {
+    return true;
+  }
+  return false;
+}
+
+export function syncNativeAvMode(mode: 'video' | 'cover'): void {
+  // Cover mode renders our instant Hi-Res Cover Stage over the player without
+  // reloading YouTube Music's media stream, so switching Video -> Cover never pauses audio.
+  if (mode === 'cover') return;
+
+  const toggle = document.querySelector<HTMLElement>('ytmusic-av-toggle');
+  if (!toggle) return;
+  const current = toggle.getAttribute('playback-mode');
+  if (current === 'OMV_PREFERRED') return;
+
+  const btn = toggle.querySelector<HTMLElement>('.video-button');
+  if (!btn || btn.hasAttribute('disabled')) return;
+
+  const video = getVideoElement();
+  const wasPlaying = Boolean(video && !video.paused && !video.ended);
+
+  // Signal AudioEngine that this emptied event is an AV stream switch, not a song change
+  document.documentElement.dataset.smAvSwitchingUntil = String(
+    Date.now() + 2000
+  );
+
+  btn.click();
+
+  if (wasPlaying) {
+    const resumePlayback = () => {
+      const v = getVideoElement();
+      if (v && v.paused && !v.ended) {
+        void v.play().catch(() => {});
+      }
+    };
+    const vNow = getVideoElement();
+    vNow?.addEventListener('loadeddata', resumePlayback, { once: true });
+    vNow?.addEventListener('canplay', resumePlayback, { once: true });
+    window.setTimeout(resumePlayback, 280);
+    window.setTimeout(resumePlayback, 750);
+  }
+}
+
 export function executePlayerCommand(
   command: PlayerCommand,
   value?: number
