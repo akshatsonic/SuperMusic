@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+
+# WXT / Extension build outputs
+.output/
+.wxt/
+dist/
+
+# Desktop Island Rust build outputs (keep vendor/WebView2Loader.dll)
+desktop-island/target/
+desktop-island/dist/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Logs & caches
+*.log
+npm-debug.log*
+.eslintcache
+.tsbuildinfo
+coverage/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo

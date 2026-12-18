@@ -1,0 +1,434 @@
+import { create } from 'zustand';
+import {
+  DEFAULT_NOW_PLAYING,
+  DEFAULT_PALETTE,
+  DEFAULT_SETTINGS,
+  DEFAULT_STATS,
+  EQ_PRESETS,
+  VIBE_PRESETS,
+  mergeSettings,
+} from './defaults';
+import type {
+  AudioSettings,
+  DeepPartial,
+  EqPresetId,
+  ExtractedPalette,
+  ListeningStats,
+  LyricsData,
+  NowPlayingState,
+  PlayerUiState,
+  PolishSettings,
+  RuntimeMessage,
+  SleepTimerState,
+  StageSettings,
+  SuperMusicSettings,
+  TenBandArray,
+  ThemeSettings,
+  UtilitiesSettings,
+  VibeModeId,
+  VisualizerSettings,
+} from './types';
+
+export const STORAGE_KEYS = {
+  SETTINGS: 'sm_settings',
+  PALETTE: 'sm_palette',
+  NOW_PLAYING: 'sm_now_playing',
+  STATS: 'sm_stats',
+  LYRICS_CACHE: 'sm_lyrics_cache_v2',
+} as const;
+
+interface SuperMusicStoreState {
+  settings: SuperMusicSettings;
+  palette: ExtractedPalette;
+  nowPlaying: NowPlayingState;
+  playerUiState: PlayerUiState;
+  hydrated: boolean;
+
+  // v2 in-page / live session UI states
+  drawerOpen: boolean;
+  stageOpen: boolean;
+  commandPaletteOpen: boolean;
+  pipOpen: boolean;
+  shareCardOpen: boolean;
+  shareCardLines: string[];
+  lyrics: LyricsData | null;
+  lyricsLoading: boolean;
+  stats: ListeningStats;
+
+  updateTheme: (patch: Partial<ThemeSettings>) => void;
+  updateVisualizer: (patch: Partial<VisualizerSettings>) => void;
+  updateAudio: (patch: Partial<AudioSettings>) => void;
+  applyEqPreset: (preset: Exclude<EqPresetId, 'custom'>) => void;
+  setEqBand: (index: number, db: number) => void;
+  applyVibeMode: (mode: VibeModeId) => void;
+  updatePolish: (patch: Partial<PolishSettings>) => void;
+  updateStage: (patch: Partial<StageSettings>) => void;
+  updateUtilities: (patch: Partial<UtilitiesSettings>) => void;
+  setSleepTimer: (patch: Partial<SleepTimerState>) => void;
+  setPalette: (palette: ExtractedPalette, persist?: boolean) => void;
+  setNowPlaying: (patch: Partial<NowPlayingState>, persist?: boolean) => void;
+  setPlayerUiState: (state: PlayerUiState) => void;
+  setDrawerOpen: (open: boolean) => void;
+  setStageOpen: (open: boolean) => void;
+  setCommandPaletteOpen: (open: boolean) => void;
+  setPipOpen: (open: boolean) => void;
+  openShareCard: (lines: string[]) => void;
+  closeShareCard: () => void;
+  setLyrics: (lyrics: LyricsData | null) => void;
+  setLyricsLoading: (loading: boolean) => void;
+  setStats: (stats: ListeningStats, persist?: boolean) => void;
+  resetStats: () => void;
+  resetSettings: () => void;
+
+  _applyExternalSettings: (settings: SuperMusicSettings) => void;
+  _applyExternalPalette: (palette: ExtractedPalette) => void;
+  _applyExternalNowPlaying: (nowPlaying: NowPlayingState) => void;
+  _applyExternalStats: (stats: ListeningStats) => void;
+  _setHydrated: () => void;
+}
+
+const localWriteTimestamps = new Map<string, number>();
+
+function writeStorage(key: string, value: unknown): void {
+  if (typeof chrome === 'undefined' || !chrome.storage?.local) return;
+  try {
+    localWriteTimestamps.set(key, Date.now());
+    void chrome.storage.local.set({ [key]: value });
+  } catch {
+    // Ignore storage errors during extension teardown/reload
+  }
+}
+
+function isRecentLocalEcho(key: string): boolean {
+  const ts = localWriteTimestamps.get(key);
+  return ts !== undefined && Date.now() - ts < 400;
+}
+
+export const useSuperMusicStore = create<SuperMusicStoreState>((set, get) => ({
+  settings: structuredClone(DEFAULT_SETTINGS),
+  palette: structuredClone(DEFAULT_PALETTE),
+  nowPlaying: structuredClone(DEFAULT_NOW_PLAYING),
+  playerUiState: 'INACTIVE',
+  hydrated: false,
+
+  drawerOpen: false,
+  stageOpen: false,
+  commandPaletteOpen: false,
+  pipOpen: false,
+  shareCardOpen: false,
+  shareCardLines: [],
+  lyrics: null,
+  lyricsLoading: false,
+  stats: structuredClone(DEFAULT_STATS),
+
+  updateTheme: (patch) => {
+    const next: SuperMusicSettings = {
+      ...get().settings,
+      theme: { ...get().settings.theme, ...patch },
+    };
+    set({ settings: next });
+    writeStorage(STORAGE_KEYS.SETTINGS, next);
+  },
+
+  updateVisualizer: (patch) => {
+    const next: SuperMusicSettings = {
+      ...get().settings,
+      visualizer: { ...get().settings.visualizer, ...patch },
+    };
+    set({ settings: next });
+    writeStorage(STORAGE_KEYS.SETTINGS, next);
+  },
+
+  updateAudio: (patch) => {
+    const next: SuperMusicSettings = {
+      ...get().settings,
+      audio: { ...get().settings.audio, ...patch },
+    };
+    set({ settings: next });
+    writeStorage(STORAGE_KEYS.SETTINGS, next);
+  },
+
+  applyEqPreset: (preset) => {
+    const bands = [...EQ_PRESETS[preset]] as TenBandArray;
+    const next: SuperMusicSettings = {
+      ...get().settings,
+      audio: {
+        ...get().settings.audio,
+        eqEnabled: preset !== 'flat' ? true : get().settings.audio.eqEnabled,
+        preset,
+        bands,
+      },
+    };
+    set({ settings: next });
+    writeStorage(STORAGE_KEYS.SETTINGS, next);
+  },
+
+  setEqBand: (index, db) => {
+    if (index < 0 || index > 9) return;
+    const clamped = Math.max(-12, Math.min(12, Math.round(db * 2) / 2));
+    const bands = [...get().settings.audio.bands] as TenBandArray;
+    bands[index] = clamped;
+    const next: SuperMusicSettings = {
+      ...get().settings,
+      audio: {
+        ...get().settings.audio,
+        eqEnabled: true,
+        preset: 'custom',
+        bands,
+      },
+    };
+    set({ settings: next });
+    writeStorage(STORAGE_KEYS.SETTINGS, next);
+  },
+
+  applyVibeMode: (mode) => {
+    const preset = VIBE_PRESETS[mode];
+    const next: SuperMusicSettings = {
+      ...get().settings,
+      audio: {
+        ...get().settings.audio,
+        vibeMode: mode,
+        playbackRate: preset.playbackRate,
+        preservesPitch: preset.preservesPitch,
+        reverbMix: preset.reverbMix,
+        stereoWidth: preset.stereoWidth,
+      },
+    };
+    set({ settings: next });
+    writeStorage(STORAGE_KEYS.SETTINGS, next);
+  },
+
+  updatePolish: (patch) => {
+    const next: SuperMusicSettings = {
+      ...get().settings,
+      polish: { ...get().settings.polish, ...patch },
+    };
+    set({ settings: next });
+    writeStorage(STORAGE_KEYS.SETTINGS, next);
+  },
+
+  updateStage: (patch) => {
+    const next: SuperMusicSettings = {
+      ...get().settings,
+      stage: { ...get().settings.stage, ...patch },
+    };
+    set({ settings: next });
+    writeStorage(STORAGE_KEYS.SETTINGS, next);
+  },
+
+  updateUtilities: (patch) => {
+    const next: SuperMusicSettings = {
+      ...get().settings,
+      utilities: { ...get().settings.utilities, ...patch },
+    };
+    set({ settings: next });
+    writeStorage(STORAGE_KEYS.SETTINGS, next);
+  },
+
+  setSleepTimer: (patch) => {
+    const next: SuperMusicSettings = {
+      ...get().settings,
+      utilities: {
+        ...get().settings.utilities,
+        sleepTimer: {
+          ...get().settings.utilities.sleepTimer,
+          ...patch,
+        },
+      },
+    };
+    set({ settings: next });
+    writeStorage(STORAGE_KEYS.SETTINGS, next);
+  },
+
+  setPalette: (palette, persist = true) => {
+    set({ palette });
+    if (persist) {
+      writeStorage(STORAGE_KEYS.PALETTE, palette);
+    }
+  },
+
+  setNowPlaying: (patch, persist = true) => {
+    const next = { ...get().nowPlaying, ...patch, updatedAt: Date.now() };
+    set({ nowPlaying: next });
+    if (persist) {
+      writeStorage(STORAGE_KEYS.NOW_PLAYING, next);
+    }
+  },
+
+  setPlayerUiState: (playerUiState) => {
+    if (get().playerUiState !== playerUiState) {
+      set({ playerUiState });
+    }
+  },
+
+  setDrawerOpen: (drawerOpen) => set({ drawerOpen }),
+  setStageOpen: (stageOpen) => set({ stageOpen }),
+  setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
+  setPipOpen: (pipOpen) => set({ pipOpen }),
+  openShareCard: (lines) =>
+    set({ shareCardOpen: true, shareCardLines: lines.slice(0, 4) }),
+  closeShareCard: () => set({ shareCardOpen: false }),
+  setLyrics: (lyrics) => set({ lyrics }),
+  setLyricsLoading: (lyricsLoading) => set({ lyricsLoading }),
+
+  setStats: (stats, persist = true) => {
+    set({ stats });
+    if (persist) {
+      writeStorage(STORAGE_KEYS.STATS, stats);
+    }
+  },
+
+  resetStats: () => {
+    const fresh = structuredClone(DEFAULT_STATS);
+    set({ stats: fresh });
+    writeStorage(STORAGE_KEYS.STATS, fresh);
+  },
+
+  resetSettings: () => {
+    const fresh = structuredClone(DEFAULT_SETTINGS);
+    set({ settings: fresh });
+    writeStorage(STORAGE_KEYS.SETTINGS, fresh);
+  },
+
+  _applyExternalSettings: (settings) => set({ settings }),
+  _applyExternalPalette: (palette) =>
+    set({
+      palette: {
+        ...DEFAULT_PALETTE,
+        ...(palette ?? {}),
+        swatches:
+          Array.isArray(palette?.swatches) && palette.swatches.length > 0
+            ? palette.swatches
+            : DEFAULT_PALETTE.swatches,
+      },
+    }),
+  _applyExternalNowPlaying: (nowPlaying) =>
+    set({
+      nowPlaying: {
+        ...DEFAULT_NOW_PLAYING,
+        ...(nowPlaying ?? {}),
+      },
+    }),
+  _applyExternalStats: (stats) =>
+    set({
+      stats: {
+        ...DEFAULT_STATS,
+        ...(stats ?? {}),
+        tracks: stats?.tracks ?? {},
+        artists: stats?.artists ?? {},
+        dailySeconds: stats?.dailySeconds ?? {},
+      },
+    }),
+  _setHydrated: () => set({ hydrated: true }),
+}));
+
+/**
+ * Hydrates Zustand store from chrome.storage.local and subscribes to cross-context
+ * changes (content script <-> popup <-> sidepanel). Returns a cleanup callback.
+ */
+export function initStoreSync(): () => void {
+  if (typeof chrome === 'undefined' || !chrome.storage?.local) {
+    useSuperMusicStore.getState()._setHydrated();
+    return () => {};
+  }
+
+  chrome.storage.local.get(
+    [
+      STORAGE_KEYS.SETTINGS,
+      STORAGE_KEYS.PALETTE,
+      STORAGE_KEYS.NOW_PLAYING,
+      STORAGE_KEYS.STATS,
+    ],
+    (result) => {
+      const store = useSuperMusicStore.getState();
+      if (result[STORAGE_KEYS.SETTINGS]) {
+        store._applyExternalSettings(
+          mergeSettings(
+            DEFAULT_SETTINGS,
+            result[STORAGE_KEYS.SETTINGS] as DeepPartial<SuperMusicSettings>
+          )
+        );
+      }
+      if (result[STORAGE_KEYS.PALETTE]) {
+        store._applyExternalPalette(
+          result[STORAGE_KEYS.PALETTE] as ExtractedPalette
+        );
+      }
+      if (result[STORAGE_KEYS.NOW_PLAYING]) {
+        store._applyExternalNowPlaying(
+          result[STORAGE_KEYS.NOW_PLAYING] as NowPlayingState
+        );
+      }
+      if (result[STORAGE_KEYS.STATS]) {
+        store._applyExternalStats(
+          result[STORAGE_KEYS.STATS] as ListeningStats
+        );
+      }
+      store._setHydrated();
+    }
+  );
+
+  const onChanged = (
+    changes: Record<string, chrome.storage.StorageChange>,
+    areaName: string
+  ) => {
+    if (areaName !== 'local') return;
+    const store = useSuperMusicStore.getState();
+
+    const settingsChange = changes[STORAGE_KEYS.SETTINGS];
+    if (settingsChange?.newValue && !isRecentLocalEcho(STORAGE_KEYS.SETTINGS)) {
+      store._applyExternalSettings(
+        mergeSettings(
+          DEFAULT_SETTINGS,
+          settingsChange.newValue as DeepPartial<SuperMusicSettings>
+        )
+      );
+    }
+
+    const paletteChange = changes[STORAGE_KEYS.PALETTE];
+    if (paletteChange?.newValue && !isRecentLocalEcho(STORAGE_KEYS.PALETTE)) {
+      store._applyExternalPalette(
+        paletteChange.newValue as ExtractedPalette
+      );
+    }
+
+    const nowPlayingChange = changes[STORAGE_KEYS.NOW_PLAYING];
+    if (
+      nowPlayingChange?.newValue &&
+      !isRecentLocalEcho(STORAGE_KEYS.NOW_PLAYING)
+    ) {
+      store._applyExternalNowPlaying(
+        nowPlayingChange.newValue as NowPlayingState
+      );
+    }
+
+    const statsChange = changes[STORAGE_KEYS.STATS];
+    if (statsChange?.newValue && !isRecentLocalEcho(STORAGE_KEYS.STATS)) {
+      store._applyExternalStats(statsChange.newValue as ListeningStats);
+    }
+  };
+
+  chrome.storage.onChanged.addListener(onChanged);
+  return () => chrome.storage.onChanged.removeListener(onChanged);
+}
+
+export function sendRuntimeMessage<T = unknown>(
+  message: RuntimeMessage
+): Promise<T | undefined> {
+  if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) {
+    return Promise.resolve(undefined);
+  }
+  return new Promise((resolve) => {
+    try {
+      chrome.runtime.sendMessage(message, (response: T) => {
+        if (chrome.runtime.lastError) {
+          resolve(undefined);
+          return;
+        }
+        resolve(response);
+      });
+    } catch {
+      resolve(undefined);
+    }
+  });
+}

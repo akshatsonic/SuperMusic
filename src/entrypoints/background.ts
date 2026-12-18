@@ -1,0 +1,486 @@
+import { DEFAULT_SETTINGS } from '../shared/defaults';
+import { STORAGE_KEYS } from '../shared/store';
+import type {
+  FetchImageResponse,
+  FetchLyricsResponse,
+  PlayerCommand,
+  RuntimeMessage,
+} from '../shared/types';
+
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  const parts: string[] = [];
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, i + chunkSize);
+    parts.push(String.fromCharCode(...slice));
+  }
+  return btoa(parts.join(''));
+}
+
+async function findBestYtmTab(): Promise<chrome.tabs.Tab | undefined> {
+  const tabs = await chrome.tabs.query({ url: 'https://music.youtube.com/*' });
+  if (tabs.length === 0) return undefined;
+  return (
+    tabs.find((t) => t.audible) ??
+    tabs.find((t) => t.active) ??
+    tabs[tabs.length - 1]
+  );
+}
+
+async function dispatchPlayerCommand(
+  command: PlayerCommand,
+  value?: number
+): Promise<boolean> {
+  const tab = await findBestYtmTab();
+  if (!tab?.id) return false;
+  try {
+    await chrome.tabs.sendMessage(tab.id, {
+      type: 'PLAYER_COMMAND',
+      command,
+      value,
+    } satisfies RuntimeMessage);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+interface LrcLibRecord {
+  syncedLyrics?: string | null;
+  plainLyrics?: string | null;
+  duration?: number;
+}
+
+async function queryLrcLib(
+  title: string,
+  artist: string,
+  album: string,
+  duration: number
+): Promise<FetchLyricsResponse> {
+  const headers = {
+    Accept: 'application/json',
+  };
+
+  try {
+    const getParams = new URLSearchParams({
+      track_name: title,
+      artist_name: artist,
+    });
+    if (album) getParams.set('album_name', album);
+    if (duration > 0) getParams.set('duration', String(Math.round(duration)));
+
+    const getRes = await fetch(
+      `https://lrclib.net/api/get?${getParams.toString()}`,
+      { headers }
+    );
+    if (getRes.ok) {
+      const data = (await getRes.json()) as LrcLibRecord;
+      if (data.syncedLyrics || data.plainLyrics) {
+        return {
+          ok: true,
+          syncedLyrics: data.syncedLyrics ?? null,
+          plainLyrics: data.plainLyrics ?? null,
+        };
+      }
+    }
+
+    // Fallback: broader search endpoint
+    const searchParams = new URLSearchParams({
+      track_name: title,
+      artist_name: artist,
+    });
+    const searchRes = await fetch(
+      `https://lrclib.net/api/search?${searchParams.toString()}`,
+      { headers }
+    );
+    if (!searchRes.ok) {
+      return { ok: false, error: `HTTP ${searchRes.status}` };
+    }
+
+    const candidates = (await searchRes.json()) as LrcLibRecord[];
+    if (!Array.isArray(candidates) || candidates.length === 0) {
+      return { ok: true, syncedLyrics: null, plainLyrics: null };
+    }
+
+    const withSynced = candidates.filter((c) => Boolean(c.syncedLyrics));
+    let best: LrcLibRecord | undefined;
+
+    if (withSynced.length > 0) {
+      if (duration > 0) {
+        best = withSynced
+          .filter(
+            (c) =>
+              typeof c.duration === 'number' &&
+              Math.abs(c.duration - duration) <= 20
+          )
+          .sort(
+            (a, b) =>
+              Math.abs((a.duration ?? duration) - duration) -
+              Math.abs((b.duration ?? duration) - duration)
+          )[0];
+      }
+      best ??= withSynced[0];
+    } else {
+      best = candidates.find((c) => Boolean(c.plainLyrics)) ?? candidates[0];
+    }
+
+    return {
+      ok: true,
+      syncedLyrics: best?.syncedLyrics ?? null,
+      plainLyrics: best?.plainLyrics ?? null,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Lyrics fetch failed',
+    };
+  }
+}
+
+async function syncAdBlockRuleset(enabled: boolean): Promise<void> {
+  try {
+    if (!chrome.declarativeNetRequest?.updateEnabledRulesets) return;
+    await chrome.declarativeNetRequest.updateEnabledRulesets(
+      enabled
+        ? { enableRulesetIds: ['adblock_rules'] }
+        : { disableRulesetIds: ['adblock_rules'] }
+    );
+  } catch {
+    // Ignore if ruleset API unavailable
+  }
+}
+
+async function injectIslandIntoTab(tabId: number, url?: string): Promise<void> {
+  if (!url || !chrome.scripting?.executeScript) return;
+  const eligible =
+    (url.startsWith('http://') ||
+      url.startsWith('https://') ||
+      url.startsWith('file://')) &&
+    !url.startsWith('https://music.youtube.com/') &&
+    !url.startsWith('https://chrome.google.com/webstore') &&
+    !url.startsWith('https://chromewebstore.google.com');
+  if (!eligible) return;
+
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      files: ['content-scripts/island.js'],
+    });
+  } catch {
+    // Ignore tabs where scripting is disallowed (e.g. restricted URLs or file:// without permission)
+  }
+}
+
+async function injectIslandIntoAllOpenTabs(): Promise<void> {
+  try {
+    const tabs = await chrome.tabs.query({});
+    for (const tab of tabs) {
+      if (tab.id !== undefined && tab.url) {
+        void injectIslandIntoTab(tab.id, tab.url);
+      }
+    }
+  } catch {
+    // Ignore tab query errors
+  }
+}
+
+export default defineBackground(() => {
+  chrome.sidePanel
+    ?.setPanelBehavior({ openPanelOnActionClick: false })
+    .catch(() => {});
+
+  // Inject HyperOS Top Island into all already-open tabs immediately (no refresh needed!)
+  chrome.runtime.onInstalled.addListener(() => {
+    void injectIslandIntoAllOpenTabs();
+  });
+  chrome.runtime.onStartup.addListener(() => {
+    void injectIslandIntoAllOpenTabs();
+  });
+  chrome.tabs.onActivated.addListener(({ tabId }) => {
+    void chrome.tabs
+      .get(tabId)
+      .then((tab) => injectIslandIntoTab(tabId, tab.url))
+      .catch(() => {});
+  });
+  void injectIslandIntoAllOpenTabs();
+
+  // Sync MV3 declarativeNetRequest adblock ruleset with persisted settings
+  chrome.storage.local.get([STORAGE_KEYS.SETTINGS], (res) => {
+    const raw = res[STORAGE_KEYS.SETTINGS] as
+      | { polish?: { adBlocker?: boolean } }
+      | undefined;
+    const enabled = raw?.polish?.adBlocker ?? DEFAULT_SETTINGS.polish.adBlocker;
+    void syncAdBlockRuleset(enabled);
+  });
+
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName !== 'local') return;
+    const change = changes[STORAGE_KEYS.SETTINGS];
+    if (!change) return;
+    const next = change.newValue as
+      | { polish?: { adBlocker?: boolean } }
+      | undefined;
+    if (typeof next?.polish?.adBlocker === 'boolean') {
+      void syncAdBlockRuleset(next.polish.adBlocker);
+    }
+  });
+
+  chrome.notifications.onButtonClicked.addListener(
+    (notificationId, buttonIndex) => {
+      if (buttonIndex === 0) {
+        void dispatchPlayerCommand('next');
+        chrome.notifications.clear(notificationId);
+      }
+    }
+  );
+
+  chrome.runtime.onMessage.addListener(
+    (
+      message: RuntimeMessage,
+      sender,
+      sendResponse: (response?: unknown) => void
+    ) => {
+      if (!message || typeof message !== 'object' || !('type' in message)) {
+        return false;
+      }
+
+      switch (message.type) {
+        case 'FETCH_IMAGE_DATA_URL': {
+          (async () => {
+            try {
+              const res = await fetch(message.url);
+              if (!res.ok) {
+                sendResponse({
+                  ok: false,
+                  error: `HTTP ${res.status}`,
+                } satisfies FetchImageResponse);
+                return;
+              }
+              const contentType =
+                res.headers.get('content-type') || 'image/jpeg';
+              const buf = await res.arrayBuffer();
+              const base64 = arrayBufferToBase64(buf);
+              sendResponse({
+                ok: true,
+                dataUrl: `data:${contentType};base64,${base64}`,
+              } satisfies FetchImageResponse);
+            } catch (err) {
+              sendResponse({
+                ok: false,
+                error: err instanceof Error ? err.message : 'Fetch failed',
+              } satisfies FetchImageResponse);
+            }
+          })();
+          return true;
+        }
+
+        case 'FETCH_LYRICS': {
+          void queryLrcLib(
+            message.title,
+            message.artist,
+            message.album,
+            message.duration
+          ).then((res) => sendResponse(res));
+          return true;
+        }
+
+        case 'OPEN_SIDE_PANEL': {
+          try {
+            if (sender.tab?.id !== undefined && chrome.sidePanel?.open) {
+              chrome.sidePanel
+                .open({ tabId: sender.tab.id })
+                .then(() => sendResponse({ ok: true }))
+                .catch(() => sendResponse({ ok: false }));
+              return true;
+            }
+            if (sender.tab?.windowId !== undefined && chrome.sidePanel?.open) {
+              chrome.sidePanel
+                .open({ windowId: sender.tab.windowId })
+                .then(() => sendResponse({ ok: true }))
+                .catch(() => sendResponse({ ok: false }));
+              return true;
+            }
+          } catch {
+            // Fall through to last-focused window fallback
+          }
+
+          (async () => {
+            try {
+              const win = await chrome.windows.getLastFocused();
+              if (win.id !== undefined && chrome.sidePanel?.open) {
+                await chrome.sidePanel.open({ windowId: win.id });
+              }
+              sendResponse({ ok: true });
+            } catch {
+              sendResponse({ ok: false });
+            }
+          })();
+          return true;
+        }
+
+        case 'FOCUS_YTM_TAB': {
+          (async () => {
+            const tab = await findBestYtmTab();
+            if (tab?.id !== undefined) {
+              await chrome.windows.update(tab.windowId, { focused: true });
+              await chrome.tabs.update(tab.id, { active: true });
+              sendResponse({ ok: true });
+            } else {
+              await chrome.tabs.create({ url: 'https://music.youtube.com' });
+              sendResponse({ ok: false });
+            }
+          })();
+          return true;
+        }
+
+        case 'OPEN_STAGE': {
+          (async () => {
+            const tab = await findBestYtmTab();
+            if (tab?.id !== undefined) {
+              await chrome.windows.update(tab.windowId, { focused: true });
+              await chrome.tabs.update(tab.id, { active: true });
+              try {
+                await chrome.tabs.sendMessage(tab.id, {
+                  type: 'OPEN_STAGE',
+                } satisfies RuntimeMessage);
+              } catch {
+                // Ignore if content script not ready
+              }
+              sendResponse({ ok: true });
+            } else {
+              await chrome.tabs.create({ url: 'https://music.youtube.com' });
+              sendResponse({ ok: false });
+            }
+          })();
+          return true;
+        }
+
+        case 'NOTIFY_TRACK': {
+          try {
+            chrome.notifications.create(
+              `sm-track-${Date.now()}`,
+              {
+                type: 'basic',
+                iconUrl:
+                  message.artworkUrl || chrome.runtime.getURL('icon/128.png'),
+                title: message.title || 'Now Playing',
+                message: message.artist || 'YouTube Music',
+                buttons: [{ title: 'Skip Track' }],
+                silent: true,
+              },
+              (notificationId) => {
+                if (chrome.runtime.lastError || !notificationId) return;
+                setTimeout(() => {
+                  chrome.notifications.clear(notificationId);
+                }, 10000);
+              }
+            );
+          } catch {
+            // Ignore notification failures when OS permissions are disabled
+          }
+          return false;
+        }
+
+        case 'SEARCH_LYRICS': {
+          const url = `https://www.google.com/search?q=${encodeURIComponent(
+            `${message.query} lyrics`
+          )}`;
+          void chrome.tabs.create({ url });
+          return false;
+        }
+
+        case 'OPEN_IN_YOUTUBE': {
+          const url = `https://www.youtube.com/watch?v=${encodeURIComponent(
+            message.videoId
+          )}`;
+          void chrome.tabs.create({ url });
+          return false;
+        }
+
+        case 'PLAY_YTM_ENDPOINT': {
+          (async () => {
+            const tabId = sender.tab?.id ?? (await findBestYtmTab())?.id;
+            if (tabId === undefined || !chrome.scripting?.executeScript) {
+              sendResponse({ ok: false });
+              return;
+            }
+            try {
+              await chrome.scripting.executeScript({
+                target: { tabId },
+                world: 'MAIN',
+                args: [
+                  message.videoId ?? null,
+                  message.playlistId ?? null,
+                  message.browseId ?? null,
+                ],
+                func: (
+                  videoId: string | null,
+                  playlistId: string | null,
+                  browseId: string | null
+                ) => {
+                  const app = document.querySelector('ytmusic-app') as
+                    | (HTMLElement & {
+                        navigate?: (endpoint: unknown) => void;
+                      })
+                    | null;
+                  if (!app) return;
+
+                  let endpoint: Record<string, unknown> | null = null;
+                  if (videoId) {
+                    endpoint = {
+                      watchEndpoint: playlistId
+                        ? { videoId, playlistId }
+                        : { videoId },
+                    };
+                  } else if (playlistId) {
+                    endpoint = {
+                      watchPlaylistEndpoint: { playlistId },
+                    };
+                  } else if (browseId) {
+                    endpoint = {
+                      browseEndpoint: { browseId },
+                    };
+                  }
+                  if (!endpoint) return;
+
+                  // Dispatch native YouTube Music SPA navigation (zero reload, stays in Cinema Mode)
+                  app.dispatchEvent(
+                    new CustomEvent('yt-navigate', {
+                      bubbles: true,
+                      composed: true,
+                      detail: { endpoint },
+                    })
+                  );
+                },
+              });
+              sendResponse({ ok: true });
+            } catch {
+              sendResponse({ ok: false });
+            }
+          })();
+          return true;
+        }
+
+        case 'PLAYER_COMMAND': {
+          void dispatchPlayerCommand(message.command, message.value).then(
+            (ok) => {
+              sendResponse({ ok });
+            }
+          );
+          return true;
+        }
+
+        case 'RESET_SETTINGS': {
+          void chrome.storage.local
+            .set({ [STORAGE_KEYS.SETTINGS]: structuredClone(DEFAULT_SETTINGS) })
+            .then(() => sendResponse({ ok: true }));
+          return true;
+        }
+
+        default:
+          return false;
+      }
+    }
+  );
+});

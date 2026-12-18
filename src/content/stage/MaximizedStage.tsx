@@ -1,0 +1,1197 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Activity,
+  Heart,
+  ListMusic,
+  LocateFixed,
+  Maximize,
+  Minimize,
+  Music2,
+  Pause,
+  PictureInPicture2,
+  Play,
+  Repeat,
+  Share2,
+  Shuffle,
+  SkipBack,
+  SkipForward,
+  SlidersHorizontal,
+  Sparkles,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import { oklchToCss } from '../../lib/color/oklch';
+import { LYRIC_FONT_META } from '../../lib/fonts/fontLoader';
+import {
+  computeTargetLyricScrollTop,
+  findActiveLyricIndex,
+  makeLyricsTrackKey,
+  stepCriticallyDampedSpring,
+} from '../../lib/lyrics/lrcParser';
+import { VIBE_PRESETS } from '../../shared/defaults';
+import { useSuperMusicStore } from '../../shared/store';
+import type { LyricsData, QueueItem } from '../../shared/types';
+import { playQueueItemAt, readYtmQueue } from '../dom/QueueReader';
+import {
+  executePlayerCommand,
+  getPlaybackVolume,
+  getVideoElement,
+  isAdPlaying,
+  seekVideo,
+} from '../dom/ytmSelectors';
+import { useAudioEngine } from '../overlay/AudioEngineContext';
+import { StageBackgroundCanvas } from './StageBackgroundCanvas';
+import { StageCustomizePanel } from './StageCustomizePanel';
+import { StageVisualizer } from './StageVisualizer';
+
+type RightTab = 'lyrics' | 'queue';
+
+function formatSec(sec: number): string {
+  if (!Number.isFinite(sec) || sec <= 0) return '0:00';
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+export function MaximizedStage() {
+  const audioEngine = useAudioEngine();
+  const stageOpen = useSuperMusicStore((s) => s.stageOpen);
+  const setStageOpen = useSuperMusicStore((s) => s.setStageOpen);
+  const setPipOpen = useSuperMusicStore((s) => s.setPipOpen);
+  const openShareCard = useSuperMusicStore((s) => s.openShareCard);
+  const nowPlaying = useSuperMusicStore((s) => s.nowPlaying);
+  const palette = useSuperMusicStore((s) => s.palette);
+  const lyrics = useSuperMusicStore((s) => s.lyrics);
+  const lyricsLoading = useSuperMusicStore((s) => s.lyricsLoading);
+  const settings = useSuperMusicStore((s) => s.settings);
+  const updateVisualizer = useSuperMusicStore((s) => s.updateVisualizer);
+
+  const [rightTab, setRightTab] = useState<RightTab>('lyrics');
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [liveTime, setLiveTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [volume, setVolume] = useState(() => getPlaybackVolume());
+  const [controlsVisible, setControlsVisible] = useState(true);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const [isUserScrolling, setIsUserScrolling] = useState(false);
+  const [isOsFullscreen, setIsOsFullscreen] = useState(
+    () => Boolean(document.fullscreenElement)
+  );
+
+  const stageRootRef = useRef<HTMLDivElement | null>(null);
+  const lyricsScrollRef = useRef<HTMLDivElement | null>(null);
+  const lineRefsMap = useRef<Map<number, HTMLButtonElement>>(new Map());
+  const userScrollingUntilRef = useRef(0);
+  const userScrollTimerRef = useRef<number | null>(null);
+  const hideTimerRef = useRef<number | null>(null);
+  const activeIndexRef = useRef(-1);
+  const endedRef = useRef(false);
+  const transitionGuardRef = useRef<{ active: boolean; expiresAt: number }>({
+    active: false,
+    expiresAt: 0,
+  });
+  const prevTrackKeyRef = useRef('');
+  const prevRightTabRef = useRef<RightTab>('lyrics');
+  const needsInstantAlignRef = useRef(true);
+  const scrollSpringRef = useRef<{
+    rafId: number | null;
+    velocity: number;
+    target: number;
+    lastTs: number;
+  }>({
+    rafId: null,
+    velocity: 0,
+    target: 0,
+    lastTs: 0,
+  });
+
+  const currentTrackKey = makeLyricsTrackKey(
+    nowPlaying.title,
+    nowPlaying.artist
+  );
+  const matchedLyrics: LyricsData | null =
+    lyrics && (!currentTrackKey || lyrics.trackKey === currentTrackKey)
+      ? lyrics
+      : null;
+
+  const matchedLyricsRef = useRef<LyricsData | null>(matchedLyrics);
+  matchedLyricsRef.current = matchedLyrics;
+  const lyricOffsetRef = useRef(settings.stage.lyricOffsetSec);
+  lyricOffsetRef.current = settings.stage.lyricOffsetSec;
+
+  const cancelScrollSpring = useCallback(() => {
+    const spring = scrollSpringRef.current;
+    if (spring.rafId !== null) {
+      window.cancelAnimationFrame(spring.rafId);
+      spring.rafId = null;
+    }
+    spring.velocity = 0;
+  }, []);
+
+  const animateLyricsScrollTo = useCallback(
+    (targetTop: number, instant: boolean) => {
+      const container = lyricsScrollRef.current;
+      if (!container) return;
+
+      const maxScroll = Math.max(
+        0,
+        container.scrollHeight - container.clientHeight
+      );
+      const clampedTarget = Math.max(0, Math.min(maxScroll, targetTop));
+
+      if (instant) {
+        cancelScrollSpring();
+        container.scrollTop = clampedTarget;
+        return;
+      }
+
+      const spring = scrollSpringRef.current;
+      spring.target = clampedTarget;
+      if (spring.rafId !== null) {
+        // Seamlessly retarget while preserving current momentum
+        return;
+      }
+
+      spring.lastTs = performance.now();
+      const step = (now: number) => {
+        const scroller = lyricsScrollRef.current;
+        if (!scroller || endedRef.current) {
+          spring.rafId = null;
+          spring.velocity = 0;
+          return;
+        }
+
+        const dtSec = Math.max(0.001, (now - spring.lastTs) / 1000);
+        spring.lastTs = now;
+
+        const next = stepCriticallyDampedSpring(
+          scroller.scrollTop,
+          spring.velocity,
+          spring.target,
+          dtSec,
+          52
+        );
+
+        scroller.scrollTop = next.position;
+        spring.velocity = next.velocity;
+
+        if (next.settled) {
+          spring.rafId = null;
+          spring.velocity = 0;
+          return;
+        }
+
+        spring.rafId = window.requestAnimationFrame(step);
+      };
+
+      spring.rafId = window.requestAnimationFrame(step);
+    },
+    [cancelScrollSpring]
+  );
+
+  const alignLyricsToIndex = useCallback(
+    (idx: number, instant: boolean) => {
+      if (
+        !stageOpen ||
+        rightTab !== 'lyrics' ||
+        endedRef.current ||
+        isAdPlaying()
+      ) {
+        return;
+      }
+      const container = lyricsScrollRef.current;
+      if (!container) return;
+
+      if (idx < 0) {
+        if (container.scrollTop > 0.5) {
+          animateLyricsScrollTo(0, instant);
+        }
+        return;
+      }
+
+      const lineEl = lineRefsMap.current.get(idx);
+      if (!lineEl) return;
+
+      const containerRect = container.getBoundingClientRect();
+      const lineRect = lineEl.getBoundingClientRect();
+      const lineTopInContent =
+        lineRect.top - containerRect.top + container.scrollTop;
+      const target = computeTargetLyricScrollTop(
+        lineTopInContent,
+        lineRect.height,
+        container.clientHeight,
+        container.scrollHeight,
+        0.4
+      );
+
+      animateLyricsScrollTo(target, instant);
+    },
+    [stageOpen, rightTab, animateLyricsScrollTo]
+  );
+
+  const markUserScrolling = useCallback(() => {
+    cancelScrollSpring();
+    userScrollingUntilRef.current = Date.now() + 4500;
+
+    if (userScrollTimerRef.current !== null) {
+      window.clearTimeout(userScrollTimerRef.current);
+      userScrollTimerRef.current = null;
+    }
+
+    const curLyrics = matchedLyricsRef.current;
+    if (curLyrics?.synced && !endedRef.current) {
+      setIsUserScrolling(true);
+      userScrollTimerRef.current = window.setTimeout(() => {
+        userScrollTimerRef.current = null;
+        userScrollingUntilRef.current = 0;
+        setIsUserScrolling(false);
+        if (!endedRef.current) {
+          alignLyricsToIndex(activeIndexRef.current, false);
+        }
+      }, 4500);
+    }
+  }, [cancelScrollSpring, alignLyricsToIndex]);
+
+  useEffect(() => {
+    if (!stageOpen) {
+      prevTrackKeyRef.current = currentTrackKey;
+      return;
+    }
+
+    if (prevTrackKeyRef.current === '') {
+      needsInstantAlignRef.current = true;
+    } else if (prevTrackKeyRef.current !== currentTrackKey) {
+      cancelScrollSpring();
+      if (lyricsScrollRef.current) {
+        lyricsScrollRef.current.scrollTop = 0;
+      }
+      userScrollingUntilRef.current = 0;
+      if (userScrollTimerRef.current !== null) {
+        window.clearTimeout(userScrollTimerRef.current);
+        userScrollTimerRef.current = null;
+      }
+      setIsUserScrolling(false);
+      activeIndexRef.current = -1;
+      setActiveIndex(-1);
+      setLiveTime(0);
+      endedRef.current = false;
+      needsInstantAlignRef.current = true;
+      transitionGuardRef.current = {
+        active: true,
+        expiresAt: performance.now() + 1500,
+      };
+    }
+
+    prevTrackKeyRef.current = currentTrackKey;
+  }, [currentTrackKey, stageOpen, cancelScrollSpring]);
+
+  useEffect(() => {
+    if (prevRightTabRef.current !== 'lyrics' && rightTab === 'lyrics') {
+      needsInstantAlignRef.current = true;
+    }
+    prevRightTabRef.current = rightTab;
+  }, [rightTab]);
+
+  useEffect(() => {
+    if (!stageOpen) {
+      setCustomizeOpen(false);
+      cancelScrollSpring();
+      if (userScrollTimerRef.current !== null) {
+        window.clearTimeout(userScrollTimerRef.current);
+        userScrollTimerRef.current = null;
+      }
+      setIsUserScrolling(false);
+      return;
+    }
+    audioEngine?.wake();
+    needsInstantAlignRef.current = true;
+
+    let rafId = 0;
+    let boundVideo: HTMLVideoElement | null = null;
+    let lastUiSyncMs = 0;
+    let lastUiTime = -1;
+    let lastUiDur = -1;
+    let lastUiVol = -1;
+
+    const pushUiClock = (t: number, dur: number, vol: number, force: boolean) => {
+      const nowMs = performance.now();
+      const timeChanged =
+        Math.abs(t - lastUiTime) >= (force ? 0.02 : 0.18) || t === 0;
+      const durChanged = Math.abs(dur - lastUiDur) >= 0.5;
+      const volChanged = vol !== lastUiVol;
+
+      if (
+        !force &&
+        !durChanged &&
+        !volChanged &&
+        nowMs - lastUiSyncMs < 200 &&
+        Math.abs(t - lastUiTime) < 0.8
+      ) {
+        return;
+      }
+
+      lastUiSyncMs = nowMs;
+      if (timeChanged) {
+        lastUiTime = t;
+        setLiveTime(t);
+      }
+      if (durChanged) {
+        lastUiDur = dur;
+        setDuration(dur);
+      }
+      if (volChanged) {
+        lastUiVol = vol;
+        setVolume(vol);
+      }
+    };
+
+    const onEnded = () => {
+      endedRef.current = true;
+      cancelScrollSpring();
+      if (boundVideo) {
+        const t = Number.isFinite(boundVideo.currentTime)
+          ? boundVideo.currentTime
+          : 0;
+        const d = Number.isFinite(boundVideo.duration)
+          ? boundVideo.duration
+          : 0;
+        const v = Math.round((boundVideo.muted ? 0 : boundVideo.volume) * 100);
+        pushUiClock(t, d, v, true);
+      }
+    };
+
+    const onEmptied = () => {
+      cancelScrollSpring();
+      endedRef.current = false;
+      activeIndexRef.current = -1;
+      setActiveIndex(-1);
+      lastUiTime = 0;
+      setLiveTime(0);
+      if (lyricsScrollRef.current) {
+        lyricsScrollRef.current.scrollTop = 0;
+      }
+    };
+
+    const onReadyOrSeek = () => {
+      transitionGuardRef.current.active = false;
+      if (boundVideo) {
+        endedRef.current = Boolean(boundVideo.ended);
+        const t = Number.isFinite(boundVideo.currentTime)
+          ? boundVideo.currentTime
+          : 0;
+        const d = Number.isFinite(boundVideo.duration)
+          ? boundVideo.duration
+          : 0;
+        const v = Math.round((boundVideo.muted ? 0 : boundVideo.volume) * 100);
+        pushUiClock(t, d, v, true);
+      }
+    };
+
+    const onPlayStateOrVol = () => {
+      if (boundVideo) {
+        endedRef.current = Boolean(boundVideo.ended);
+        const t = Number.isFinite(boundVideo.currentTime)
+          ? boundVideo.currentTime
+          : 0;
+        const d = Number.isFinite(boundVideo.duration)
+          ? boundVideo.duration
+          : 0;
+        const v = Math.round((boundVideo.muted ? 0 : boundVideo.volume) * 100);
+        pushUiClock(t, d, v, true);
+      }
+    };
+
+    const detachVideo = () => {
+      if (!boundVideo) return;
+      boundVideo.removeEventListener('ended', onEnded);
+      boundVideo.removeEventListener('emptied', onEmptied);
+      boundVideo.removeEventListener('loadedmetadata', onReadyOrSeek);
+      boundVideo.removeEventListener('loadeddata', onReadyOrSeek);
+      boundVideo.removeEventListener('seeked', onReadyOrSeek);
+      boundVideo.removeEventListener('play', onPlayStateOrVol);
+      boundVideo.removeEventListener('pause', onPlayStateOrVol);
+      boundVideo.removeEventListener('volumechange', onPlayStateOrVol);
+      boundVideo = null;
+    };
+
+    const bindVideoIfNeeded = () => {
+      const nextVideo = getVideoElement();
+      if (nextVideo === boundVideo) return;
+      detachVideo();
+      if (!nextVideo) return;
+      boundVideo = nextVideo;
+      boundVideo.addEventListener('ended', onEnded);
+      boundVideo.addEventListener('emptied', onEmptied);
+      boundVideo.addEventListener('loadedmetadata', onReadyOrSeek);
+      boundVideo.addEventListener('loadeddata', onReadyOrSeek);
+      boundVideo.addEventListener('seeked', onReadyOrSeek);
+      boundVideo.addEventListener('play', onPlayStateOrVol);
+      boundVideo.addEventListener('pause', onPlayStateOrVol);
+      boundVideo.addEventListener('volumechange', onPlayStateOrVol);
+    };
+
+    const tick = () => {
+      bindVideoIfNeeded();
+      if (boundVideo && !document.hidden) {
+        const rawTime = Number.isFinite(boundVideo.currentTime)
+          ? boundVideo.currentTime
+          : 0;
+        const rawDur = Number.isFinite(boundVideo.duration)
+          ? boundVideo.duration
+          : 0;
+        const vol = Math.round(
+          (boundVideo.muted ? 0 : boundVideo.volume) * 100
+        );
+        const nearTrackEnd =
+          boundVideo.paused && rawDur > 0 && rawTime >= rawDur - 0.35;
+        const isEnded = Boolean(boundVideo.ended) || nearTrackEnd;
+        const adActive = isAdPlaying();
+
+        endedRef.current = isEnded;
+
+        if (isEnded) {
+          cancelScrollSpring();
+          pushUiClock(rawTime, rawDur, vol, false);
+        } else if (adActive) {
+          cancelScrollSpring();
+        } else {
+          let effectiveTime = rawTime;
+          if (transitionGuardRef.current.active) {
+            if (
+              rawTime < 2.5 ||
+              performance.now() >= transitionGuardRef.current.expiresAt
+            ) {
+              transitionGuardRef.current.active = false;
+            } else {
+              effectiveTime = 0;
+            }
+          }
+
+          const curLyrics = matchedLyricsRef.current;
+          const nextIdx =
+            curLyrics?.synced && curLyrics.lines.length > 0
+              ? findActiveLyricIndex(
+                  curLyrics.lines,
+                  Math.max(0, effectiveTime + lyricOffsetRef.current),
+                  0.14
+                )
+              : -1;
+
+          if (nextIdx !== activeIndexRef.current) {
+            activeIndexRef.current = nextIdx;
+            setActiveIndex(nextIdx);
+          }
+
+          pushUiClock(effectiveTime, rawDur, vol, false);
+        }
+      }
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    bindVideoIfNeeded();
+    rafId = window.requestAnimationFrame(tick);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      detachVideo();
+      cancelScrollSpring();
+      if (userScrollTimerRef.current !== null) {
+        window.clearTimeout(userScrollTimerRef.current);
+        userScrollTimerRef.current = null;
+      }
+    };
+  }, [stageOpen, audioEngine, cancelScrollSpring]);
+
+  useEffect(() => {
+    if (!stageOpen || rightTab !== 'lyrics' || !matchedLyrics) {
+      cancelScrollSpring();
+      return;
+    }
+
+    if (endedRef.current || isAdPlaying()) {
+      cancelScrollSpring();
+      return;
+    }
+
+    if (Date.now() < userScrollingUntilRef.current) return;
+
+    if (!matchedLyrics.synced) {
+      if (needsInstantAlignRef.current && lyricsScrollRef.current) {
+        cancelScrollSpring();
+        lyricsScrollRef.current.scrollTop = 0;
+        needsInstantAlignRef.current = false;
+      }
+      return;
+    }
+
+    const instant = needsInstantAlignRef.current;
+    needsInstantAlignRef.current = false;
+    alignLyricsToIndex(activeIndex, instant);
+  }, [
+    activeIndex,
+    stageOpen,
+    rightTab,
+    matchedLyrics?.trackKey,
+    matchedLyrics?.synced,
+    alignLyricsToIndex,
+    cancelScrollSpring,
+  ]);
+
+  useEffect(() => {
+    if (!stageOpen) return;
+    setQueue(readYtmQueue(60));
+  }, [stageOpen, rightTab, nowPlaying.title]);
+
+  useEffect(() => {
+    const onFsChange = () =>
+      setIsOsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  useEffect(() => {
+    if (!stageOpen) return;
+    if (!settings.stage.autoHideControls || customizeOpen) {
+      setControlsVisible(true);
+      return;
+    }
+
+    const wake = () => {
+      setControlsVisible(true);
+      if (hideTimerRef.current !== null) {
+        window.clearTimeout(hideTimerRef.current);
+      }
+      hideTimerRef.current = window.setTimeout(() => {
+        setControlsVisible(false);
+      }, 3500);
+    };
+
+    wake();
+    window.addEventListener('mousemove', wake, { passive: true });
+    window.addEventListener('keydown', wake, { passive: true });
+    return () => {
+      window.removeEventListener('mousemove', wake);
+      window.removeEventListener('keydown', wake);
+      if (hideTimerRef.current !== null) {
+        window.clearTimeout(hideTimerRef.current);
+      }
+    };
+  }, [stageOpen, settings.stage.autoHideControls, customizeOpen]);
+
+  if (!stageOpen) return null;
+
+  const stg = settings.stage;
+  const hasLyrics = Boolean(matchedLyrics && matchedLyrics.lines.length > 0);
+  const centerStage =
+    stg.layout === 'centered' ||
+    (rightTab === 'lyrics' &&
+      !hasLyrics &&
+      !lyricsLoading &&
+      stg.autoCenterWithoutLyrics);
+
+  const cover = nowPlaying.hiResArtworkUrl || nowPlaying.artworkUrl;
+  const glow1 = oklchToCss(0.55, palette.glow1.c, palette.glow1.h, 0.36);
+  const glow2 = oklchToCss(0.5, palette.glow2.c, palette.glow2.h, 0.28);
+  const lyricFontFamily =
+    LYRIC_FONT_META[stg.lyricFont]?.cssFamily ??
+    LYRIC_FONT_META.jakarta.cssFamily;
+
+  const toggleOsFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await document.documentElement.requestFullscreen();
+      }
+    } catch {
+      // Ignore fullscreen rejection if user gesture expired
+    }
+  };
+
+  const handleOpenShareFromStage = () => {
+    if (matchedLyrics?.lines.length) {
+      const start = Math.max(0, activeIndex >= 0 ? activeIndex : 0);
+      openShareCard(
+        matchedLyrics.lines.slice(start, start + 3).map((l) => l.text)
+      );
+    } else {
+      openShareCard([nowPlaying.title]);
+    }
+  };
+
+  const closeStage = () => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {});
+    }
+    setCustomizeOpen(false);
+    setStageOpen(false);
+  };
+
+  const artFrameClasses = [
+    'sm-stage-art-frame',
+    stg.artworkStyle === 'vinyl' ? 'sm-stage-art-frame--vinyl' : '',
+    stg.artworkStyle === 'minimal' ? 'sm-stage-art-frame--minimal' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const artImgClasses = [
+    'sm-stage-art-img',
+    stg.artworkStyle === 'vinyl' ? 'sm-stage-art-img--vinyl' : '',
+    stg.artworkStyle === 'vinyl' && nowPlaying.isPlaying
+      ? 'sm-stage-art-img--spinning'
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  return (
+    <div
+      ref={stageRootRef}
+      className="sm-stage"
+      style={
+        {
+          '--sm-stage-glow-1': glow1,
+          '--sm-stage-glow-2': glow2,
+        } as React.CSSProperties
+      }
+    >
+      {/* Full-bleed blurred cover art + live Beat & Heat Canvas */}
+      <div className="sm-stage-bg">
+        {cover && stg.backgroundMode !== 'oled-void' && (
+          <img
+            src={cover}
+            alt=""
+            className="sm-stage-bg-art"
+            aria-hidden="true"
+          />
+        )}
+        <StageBackgroundCanvas stageRootRef={stageRootRef} />
+      </div>
+
+      {/* Top Bar */}
+      <header
+        className={`sm-stage-topbar ${
+          !controlsVisible ? 'sm-stage-topbar--hidden' : ''
+        }`}
+      >
+        <div className="sm-stage-brand">
+          <Sparkles size={15} />
+          <span>SuperMusic Stage</span>
+        </div>
+
+        <div className="sm-stage-pill-tabs">
+          <button
+            type="button"
+            className={`sm-stage-pill-tab ${
+              rightTab === 'lyrics' ? 'sm-stage-pill-tab--active' : ''
+            }`}
+            onClick={() => setRightTab('lyrics')}
+          >
+            <Music2 size={13} />
+            Lyrics
+          </button>
+          <button
+            type="button"
+            className={`sm-stage-pill-tab ${
+              rightTab === 'queue' ? 'sm-stage-pill-tab--active' : ''
+            }`}
+            onClick={() => setRightTab('queue')}
+          >
+            <ListMusic size={13} />
+            Up Next {queue.length > 0 ? `(${queue.length})` : ''}
+          </button>
+        </div>
+
+        <div className="sm-stage-actions">
+          <button
+            type="button"
+            className={`sm-stage-btn ${
+              customizeOpen ? 'sm-stage-btn--active' : ''
+            }`}
+            title="Customize Stage (Background, Fonts, Layout)"
+            onClick={() => setCustomizeOpen((v) => !v)}
+          >
+            <SlidersHorizontal size={13} />
+            Customize
+          </button>
+
+          <button
+            type="button"
+            className={`sm-stage-btn ${
+              settings.visualizer.enabled ? 'sm-stage-btn--active' : ''
+            }`}
+            title="Toggle Audio Visualizer (Alt+V)"
+            onClick={() =>
+              updateVisualizer({ enabled: !settings.visualizer.enabled })
+            }
+          >
+            <Activity size={13} />
+            Visualizer
+          </button>
+
+          <button
+            type="button"
+            className="sm-stage-btn"
+            title="Create Lyric Share Card"
+            onClick={handleOpenShareFromStage}
+          >
+            <Share2 size={13} />
+            Share
+          </button>
+
+          <button
+            type="button"
+            className="sm-stage-btn sm-stage-btn--icon"
+            title="Pop-out Mini-Player (Alt+P)"
+            onClick={() => setPipOpen(true)}
+          >
+            <PictureInPicture2 size={14} />
+          </button>
+
+          <button
+            type="button"
+            className="sm-stage-btn sm-stage-btn--icon"
+            title="Toggle OS Fullscreen"
+            onClick={() => void toggleOsFullscreen()}
+          >
+            {isOsFullscreen ? <Minimize size={14} /> : <Maximize size={14} />}
+          </button>
+
+          <button
+            type="button"
+            className="sm-stage-btn sm-stage-btn--icon"
+            title="Exit Stage (Esc)"
+            onClick={closeStage}
+          >
+            <X size={15} />
+          </button>
+        </div>
+      </header>
+
+      {/* Main Split Stage */}
+      <main
+        className={[
+          'sm-stage-main',
+          centerStage ? 'sm-stage-main--centered' : '',
+          !centerStage && stg.layout === 'flipped'
+            ? 'sm-stage-main--flipped'
+            : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
+      >
+        {/* Artwork + Visualizer + Metadata */}
+        <section className="sm-stage-left">
+          <div className="sm-stage-art-wrap">
+            <div
+              className="sm-stage-energy-ring"
+              style={
+                stg.artworkStyle === 'vinyl'
+                  ? { borderRadius: '9999px' }
+                  : undefined
+              }
+            />
+            <div className={artFrameClasses}>
+              {cover ? (
+                <img
+                  src={cover}
+                  alt={nowPlaying.title}
+                  className={artImgClasses}
+                />
+              ) : (
+                <div
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: 'rgb(255 255 255 / 0.3)',
+                  }}
+                >
+                  <Sparkles size={56} />
+                </div>
+              )}
+              {stg.artworkStyle === 'vinyl' && (
+                <>
+                  <div className="sm-vinyl-grooves" />
+                  <div className="sm-vinyl-spindle" />
+                </>
+              )}
+              <StageVisualizer />
+            </div>
+          </div>
+
+          <div className="sm-stage-meta">
+            <div className="sm-stage-title">{nowPlaying.title}</div>
+            <div className="sm-stage-artist">{nowPlaying.artist}</div>
+            {nowPlaying.album && (
+              <div className="sm-stage-album">{nowPlaying.album}</div>
+            )}
+
+            <div className="sm-stage-meta-badges">
+              <button
+                type="button"
+                className={`sm-stage-chip ${
+                  nowPlaying.isLiked ? 'sm-stage-chip--liked' : ''
+                }`}
+                onClick={() => executePlayerCommand('like')}
+              >
+                <Heart
+                  size={12}
+                  fill={nowPlaying.isLiked ? 'currentColor' : 'none'}
+                />
+                {nowPlaying.isLiked ? 'Liked' : 'Like'}
+              </button>
+
+              {settings.audio.vibeMode !== 'normal' && (
+                <span className="sm-stage-chip">
+                  {VIBE_PRESETS[settings.audio.vibeMode].label}
+                </span>
+              )}
+
+              {settings.audio.eqEnabled && (
+                <span className="sm-stage-chip">
+                  EQ: {settings.audio.preset}
+                </span>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* Synced Lyrics or Up-Next Queue */}
+        {!centerStage && (
+          <section className="sm-stage-right">
+            {rightTab === 'lyrics' ? (
+              <>
+                {matchedLyrics && matchedLyrics.lines.length > 0 && (
+                  <div className="sm-lyrics-source">
+                    <span>
+                      {matchedLyrics.synced ? 'Synced' : 'Plain'} •{' '}
+                      {matchedLyrics.source === 'lrclib'
+                        ? 'LRCLIB'
+                        : 'YouTube Music'}
+                    </span>
+                  </div>
+                )}
+
+                {lyricsLoading ? (
+                  <div className="sm-lyrics-empty">
+                    <Sparkles size={28} />
+                    <div style={{ fontSize: '15px', fontWeight: 600 }}>
+                      Fetching synced lyrics…
+                    </div>
+                  </div>
+                ) : hasLyrics ? (
+                  <>
+                    <div
+                      key={matchedLyrics?.trackKey ?? 'no-lyrics'}
+                      ref={lyricsScrollRef}
+                      className="sm-lyrics-scroll"
+                      onWheel={markUserScrolling}
+                      onTouchMove={markUserScrolling}
+                      onPointerDown={markUserScrolling}
+                    >
+                      {matchedLyrics!.lines.map((line, idx) => {
+                        const syncedReady =
+                          matchedLyrics!.synced && activeIndex >= 0;
+                        const dist = syncedReady
+                          ? Math.abs(idx - activeIndex)
+                          : 0;
+                        const isActive = syncedReady && dist === 0;
+                        const isNear = syncedReady && dist === 1;
+                        const isMid = syncedReady && dist === 2;
+                        const isFar = syncedReady && dist >= 3;
+                        const isPast = syncedReady && idx < activeIndex;
+                        const isFuture = syncedReady && idx > activeIndex;
+                        const isFutureBlur = isFuture && stg.blurInactiveLyrics;
+
+                        return (
+                          <button
+                            key={`${idx}-${line.timeSec ?? 'p'}`}
+                            ref={(el) => {
+                              if (el) lineRefsMap.current.set(idx, el);
+                              else lineRefsMap.current.delete(idx);
+                            }}
+                            type="button"
+                            onClick={(e) => {
+                              if (e.shiftKey) {
+                                openShareCard(
+                                  matchedLyrics!.lines
+                                    .slice(idx, idx + 3)
+                                    .map((l) => l.text)
+                                );
+                                return;
+                              }
+                              if (line.timeSec !== null) {
+                                userScrollingUntilRef.current = 0;
+                                if (userScrollTimerRef.current !== null) {
+                                  window.clearTimeout(
+                                    userScrollTimerRef.current
+                                  );
+                                  userScrollTimerRef.current = null;
+                                }
+                                setIsUserScrolling(false);
+                                endedRef.current = false;
+                                transitionGuardRef.current.active = false;
+                                seekVideo(
+                                  Math.max(0, line.timeSec - stg.lyricOffsetSec)
+                                );
+                              }
+                            }}
+                            title={
+                              line.timeSec !== null
+                                ? `Click to jump to ${formatSec(line.timeSec)} • Shift+Click to share`
+                                : 'Shift+Click to share line'
+                            }
+                            style={{
+                              fontSize: `${stg.lyricFontSize}px`,
+                              fontFamily: lyricFontFamily,
+                            }}
+                            className={[
+                              'sm-lyric-line',
+                              stg.lyricAlign === 'center'
+                                ? 'sm-lyric-line--center'
+                                : '',
+                              stg.lyricSpacing === 'compact'
+                                ? 'sm-lyric-line--compact'
+                                : stg.lyricSpacing === 'airy'
+                                  ? 'sm-lyric-line--airy'
+                                  : '',
+                              !syncedReady ? 'sm-lyric-line--idle' : '',
+                              isActive ? 'sm-lyric-line--active' : '',
+                              isNear ? 'sm-lyric-line--near' : '',
+                              isMid ? 'sm-lyric-line--mid' : '',
+                              isFar ? 'sm-lyric-line--far' : '',
+                              isPast ? 'sm-lyric-line--past' : '',
+                              isFutureBlur ? 'sm-lyric-line--future-blur' : '',
+                              isActive && stg.lyricGlow
+                                ? 'sm-lyric-line--glow'
+                                : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' ')}
+                          >
+                            {line.text}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {isUserScrolling &&
+                      matchedLyrics?.synced &&
+                      activeIndex >= 0 &&
+                      !endedRef.current && (
+                        <button
+                          type="button"
+                          className="sm-lyrics-resync-btn"
+                          onClick={() => {
+                            userScrollingUntilRef.current = 0;
+                            if (userScrollTimerRef.current !== null) {
+                              window.clearTimeout(userScrollTimerRef.current);
+                              userScrollTimerRef.current = null;
+                            }
+                            setIsUserScrolling(false);
+                            alignLyricsToIndex(activeIndexRef.current, false);
+                          }}
+                        >
+                          <LocateFixed size={13} />
+                          Sync to current line
+                        </button>
+                      )}
+                  </>
+                ) : (
+                  <div className="sm-lyrics-empty">
+                    <Music2 size={32} />
+                    <div
+                      style={{ fontSize: '16px', fontWeight: 700, color: '#fff' }}
+                    >
+                      No lyrics found for this track
+                    </div>
+                    <button
+                      type="button"
+                      className="sm-stage-btn"
+                      onClick={() => setRightTab('queue')}
+                    >
+                      <ListMusic size={14} />
+                      View Up Next Queue
+                    </button>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="sm-queue-list">
+                {queue.length === 0 ? (
+                  <div className="sm-lyrics-empty">
+                    <ListMusic size={28} />
+                    <div>
+                      Queue is empty — start a radio or playlist in YouTube Music
+                    </div>
+                  </div>
+                ) : (
+                  queue.map((item) => (
+                    <button
+                      key={`${item.index}-${item.title}`}
+                      type="button"
+                      className={`sm-queue-item ${
+                        item.isPlaying ? 'sm-queue-item--active' : ''
+                      }`}
+                      onClick={() => {
+                        playQueueItemAt(item.index);
+                        window.setTimeout(
+                          () => setQueue(readYtmQueue(60)),
+                          350
+                        );
+                      }}
+                    >
+                      {item.artworkUrl ? (
+                        <img
+                          src={item.artworkUrl}
+                          alt=""
+                          className="sm-queue-thumb"
+                        />
+                      ) : (
+                        <div className="sm-queue-thumb" />
+                      )}
+                      <div className="sm-queue-info">
+                        <div className="sm-queue-title">{item.title}</div>
+                        <div className="sm-queue-artist">{item.artist}</div>
+                      </div>
+                      <span className="sm-queue-dur">{item.duration}</span>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+          </section>
+        )}
+      </main>
+
+      {/* Slide-out Stage Studio Customizer */}
+      {customizeOpen && (
+        <StageCustomizePanel onClose={() => setCustomizeOpen(false)} />
+      )}
+
+      {/* Auto-hiding Bottom Transport Bar */}
+      <footer
+        className={`sm-transport ${
+          !controlsVisible ? 'sm-transport--hidden' : ''
+        }`}
+      >
+        <div className="sm-scrubber-row">
+          <span className="sm-time">{formatSec(liveTime)}</span>
+          <input
+            type="range"
+            className="sm-scrubber"
+            min={0}
+            max={Math.max(1, duration)}
+            step={0.25}
+            value={Math.min(liveTime, Math.max(1, duration))}
+            onChange={(e) => {
+              const target = Number(e.target.value);
+              userScrollingUntilRef.current = 0;
+              if (userScrollTimerRef.current !== null) {
+                window.clearTimeout(userScrollTimerRef.current);
+                userScrollTimerRef.current = null;
+              }
+              setIsUserScrolling(false);
+              endedRef.current = false;
+              transitionGuardRef.current.active = false;
+              setLiveTime(target);
+              seekVideo(target);
+            }}
+          />
+          <span className="sm-time sm-time--right">{formatSec(duration)}</span>
+        </div>
+
+        <div className="sm-transport-controls">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <button
+              type="button"
+              className="sm-tbtn"
+              title="Shuffle"
+              onClick={() => executePlayerCommand('shuffle')}
+            >
+              <Shuffle size={16} />
+            </button>
+            <button
+              type="button"
+              className="sm-tbtn"
+              title="Repeat"
+              onClick={() => executePlayerCommand('repeat')}
+            >
+              <Repeat size={16} />
+            </button>
+          </div>
+
+          <div className="sm-transport-center">
+            <button
+              type="button"
+              className="sm-tbtn"
+              title="Previous"
+              onClick={() => executePlayerCommand('previous')}
+            >
+              <SkipBack size={20} />
+            </button>
+            <button
+              type="button"
+              className="sm-tbtn sm-tbtn--play"
+              title={nowPlaying.isPlaying ? 'Pause' : 'Play'}
+              onClick={() => executePlayerCommand('playpause')}
+            >
+              {nowPlaying.isPlaying ? (
+                <Pause size={21} fill="currentColor" />
+              ) : (
+                <Play
+                  size={21}
+                  fill="currentColor"
+                  style={{ marginLeft: '2px' }}
+                />
+              )}
+            </button>
+            <button
+              type="button"
+              className="sm-tbtn"
+              title="Next"
+              onClick={() => executePlayerCommand('next')}
+            >
+              <SkipForward size={20} />
+            </button>
+          </div>
+
+          <div className="sm-volume-box">
+            <button
+              type="button"
+              className="sm-tbtn"
+              title={volume === 0 ? 'Unmute' : 'Mute'}
+              onClick={() => {
+                const next = volume === 0 ? 80 : 0;
+                setVolume(next);
+                executePlayerCommand('volume', next);
+              }}
+            >
+              {volume === 0 ? <VolumeX size={16} /> : <Volume2 size={16} />}
+            </button>
+            <input
+              type="range"
+              className="sm-volume-range"
+              min={0}
+              max={100}
+              step={1}
+              value={volume}
+              onChange={(e) => {
+                const next = Number(e.target.value);
+                setVolume(next);
+                executePlayerCommand('volume', next);
+              }}
+            />
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}

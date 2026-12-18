@@ -1,0 +1,35 @@
+{
+  "name": "supermusic",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Transform YouTube Music into a premium audio platform with ambient OKLCH themes, 60fps visualizers, 5-band EQ, enhanced lyrics, and a side panel mini-player.",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "zip": "wxt zip",
+    "typecheck": "wxt prepare && tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zustand": "^5.0.5"
+  },
+  "devDependencies": {
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/playfair-display": "^5.3.1",
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
+    "@fontsource-variable/space-grotesk": "^5.3.1",
+    "@tailwindcss/vite": "^4.1.7",
+    "@types/chrome": "^0.3.10",
+    "@types/react": "^19.1.4",
+    "@types/react-dom": "^19.1.4",
+    "@wxt-dev/module-react": "^1.1.3",
+    "tailwindcss": "^4.1.7",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.3",
+    "wxt": "^0.20.6"
+  }
+}

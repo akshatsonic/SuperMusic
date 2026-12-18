@@ -1,0 +1,822 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>
+      /*__SM_FONT_FACE__*/
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+
+      button,
+      input,
+      span,
+      div {
+        font-family: inherit;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: transparent !important;
+        font-family: 'Plus Jakarta Sans', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        color: #ffffff;
+      }
+
+      .stage {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding-top: 8px;
+        pointer-events: none;
+      }
+
+      .island {
+        position: relative;
+        pointer-events: auto;
+        width: 252px;
+        border-radius: 999px;
+        padding: 6px 13px 7px 8px;
+        border: 1px solid var(--hi-border, rgba(255, 255, 255, 0.16));
+        background: var(--hi-bg, linear-gradient(135deg, rgba(28, 22, 42, 0.94), rgba(10, 10, 16, 0.96)));
+        box-shadow:
+          0 6px 14px rgba(0, 0, 0, 0.44),
+          0 0 14px var(--hi-glow, rgba(168, 85, 247, 0.28)),
+          inset 0 1px 0 rgba(255, 255, 255, 0.15);
+        overflow: hidden;
+        transition:
+          width 280ms cubic-bezier(0.22, 1, 0.36, 1),
+          border-radius 280ms cubic-bezier(0.22, 1, 0.36, 1),
+          padding 280ms cubic-bezier(0.22, 1, 0.36, 1),
+          box-shadow 280ms ease,
+          background 420ms ease;
+        cursor: grab;
+      }
+
+      .island.dragging {
+        cursor: grabbing;
+      }
+
+      .island.expanded {
+        width: 382px;
+        border-radius: 26px;
+        padding: 13px 15px 13px;
+        box-shadow:
+          0 10px 20px rgba(0, 0, 0, 0.52),
+          0 0 18px var(--hi-glow, rgba(168, 85, 247, 0.36)),
+          inset 0 1px 0 rgba(255, 255, 255, 0.17);
+      }
+
+      /* Compact Pill */
+      .compact-view {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        width: 100%;
+      }
+      .island.expanded .compact-view,
+      .island.expanded .compact-hairline {
+        display: none;
+      }
+
+      .art-mini {
+        width: 26px;
+        height: 26px;
+        border-radius: 999px;
+        object-fit: cover;
+        flex-shrink: 0;
+        border: 1px solid rgba(255, 255, 255, 0.24);
+        background: rgba(255, 255, 255, 0.08);
+      }
+      .art-mini.spinning {
+        animation: spin 12s linear infinite;
+      }
+      @keyframes spin {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+      }
+
+      .title-mini {
+        flex: 1;
+        min-width: 0;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: -0.015em;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .eq {
+        display: inline-flex;
+        align-items: flex-end;
+        gap: 2px;
+        height: 12px;
+        flex-shrink: 0;
+      }
+      .eq span {
+        width: 2.5px;
+        height: 4px;
+        border-radius: 99px;
+        background: var(--hi-accent, #ffffff);
+      }
+      .eq.playing span:nth-child(1) { animation: eq 0.72s ease-in-out infinite; }
+      .eq.playing span:nth-child(2) { animation: eq 0.56s ease-in-out 0.16s infinite; }
+      .eq.playing span:nth-child(3) { animation: eq 0.82s ease-in-out 0.28s infinite; }
+      @keyframes eq {
+        0%, 100% { height: 3px; }
+        50% { height: 11px; }
+      }
+
+      .compact-hairline {
+        position: absolute;
+        left: 16px;
+        right: 16px;
+        bottom: 2px;
+        height: 2px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.12);
+        overflow: hidden;
+      }
+      .compact-hairline-fill {
+        height: 100%;
+        width: 0%;
+        border-radius: 999px;
+        background: var(--hi-accent, #ffffff);
+        transition: width 350ms linear;
+      }
+
+      /* Expanded HyperOS Control Card */
+      .expanded-view {
+        display: none;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .island.expanded .expanded-view {
+        display: flex;
+      }
+
+      .exp-top {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+      }
+
+      .art-big {
+        width: 50px;
+        height: 50px;
+        border-radius: 14px;
+        object-fit: cover;
+        flex-shrink: 0;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        background: rgba(255, 255, 255, 0.08);
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42);
+      }
+
+      .meta {
+        flex: 1;
+        min-width: 0;
+      }
+      .title-big {
+        font-size: 13.5px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .artist-big {
+        font-size: 11.5px;
+        font-weight: 500;
+        color: rgba(255, 255, 255, 0.7);
+        margin-top: 1px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .source-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        margin-top: 3px;
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        color: rgba(255, 255, 255, 0.62);
+      }
+      .source-dot {
+        width: 5px;
+        height: 5px;
+        border-radius: 99px;
+        background: var(--hi-accent, #ffffff);
+        box-shadow: 0 0 8px var(--hi-accent, #ffffff);
+      }
+
+      .top-btns {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        align-self: flex-start;
+      }
+
+      .ibtn {
+        width: 30px;
+        height: 30px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        background: rgba(255, 255, 255, 0.09);
+        color: #ffffff;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: background 140ms ease, transform 140ms ease, border-color 140ms ease;
+      }
+      .ibtn:hover {
+        background: rgba(255, 255, 255, 0.2);
+        transform: translateY(-1px);
+      }
+      .ibtn.active {
+        background: rgba(255, 255, 255, 0.22);
+        border-color: var(--hi-accent, rgba(255, 255, 255, 0.45));
+      }
+      .ibtn-sm {
+        width: 26px;
+        height: 26px;
+      }
+      .ibtn-play {
+        width: 36px;
+        height: 36px;
+        background: #ffffff;
+        color: #09090d;
+        border-color: transparent;
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.36);
+      }
+      .ibtn-play:hover {
+        background: #ffffff;
+        transform: scale(1.06);
+      }
+
+      /* Scrubber */
+      .scrub-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .time-txt {
+        font-size: 10px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        color: rgba(255, 255, 255, 0.62);
+        width: 32px;
+      }
+      .time-txt.r { text-align: right; }
+      .scrub-track {
+        position: relative;
+        flex: 1;
+        height: 6px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.15);
+        overflow: hidden;
+        cursor: pointer;
+      }
+      .scrub-fill {
+        height: 100%;
+        width: 0%;
+        border-radius: 999px;
+        background: var(--hi-accent, #ffffff);
+        pointer-events: none;
+        transition: width 220ms linear;
+      }
+
+      /* Bottom Row: Transport + HyperOS Volume Pill */
+      .exp-bottom {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .transport {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .vol-pill {
+        flex: 1;
+        max-width: 170px;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 5px 9px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.09);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+      }
+      .vol-btn {
+        border: none;
+        background: transparent;
+        color: #ffffff;
+        width: 20px;
+        height: 20px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+      .vol-track {
+        position: relative;
+        flex: 1;
+        height: 12px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.16);
+        overflow: hidden;
+      }
+      .vol-fill {
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 80%;
+        border-radius: 999px;
+        background: var(--hi-accent, #ffffff);
+        pointer-events: none;
+      }
+      .vol-range {
+        position: relative;
+        z-index: 2;
+        width: 100%;
+        height: 100%;
+        opacity: 0;
+        cursor: pointer;
+      }
+      .vol-pct {
+        font-size: 10px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        color: rgba(255, 255, 255, 0.8);
+        width: 28px;
+        text-align: right;
+      }
+
+      /* Floating Mouse-Wheel Volume HUD */
+      .vol-hud {
+        margin-top: 6px;
+        padding: 4px 12px;
+        border-radius: 999px;
+        background: rgba(10, 10, 16, 0.92);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        font-size: 11px;
+        font-weight: 700;
+        display: none;
+        align-items: center;
+        gap: 6px;
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
+        pointer-events: none;
+      }
+      .vol-hud.show {
+        display: inline-flex;
+      }
+
+      svg {
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div id="island" class="island">
+        <!-- Compact Pill -->
+        <div class="compact-view">
+          <img id="artMini" class="art-mini" alt="" />
+          <div id="titleMini" class="title-mini">SuperMusic Island</div>
+          <div id="eq" class="eq">
+            <span></span><span></span><span></span>
+          </div>
+        </div>
+        <div class="compact-hairline">
+          <div id="hairlineFill" class="compact-hairline-fill"></div>
+        </div>
+
+        <!-- Expanded Card -->
+        <div class="expanded-view">
+          <div class="exp-top">
+            <img id="artBig" class="art-big" alt="" />
+            <div class="meta">
+              <div id="titleBig" class="title-big">Ready for Music</div>
+              <div id="artistBig" class="artist-big">Play audio on YouTube Music</div>
+              <div class="source-chip">
+                <span class="source-dot"></span>
+                <span id="sourceLabel">Windows Media</span>
+              </div>
+            </div>
+            <div class="top-btns">
+              <button id="pinBtn" class="ibtn ibtn-sm" title="Pin expanded">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
+                </svg>
+              </button>
+              <button id="hideBtn" class="ibtn ibtn-sm" title="Hide to System Tray">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                  <path d="M18 6 6 18M6 6l12 12"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="scrub-row">
+            <span id="timeCur" class="time-txt">0:00</span>
+            <div id="scrubTrack" class="scrub-track" title="Click to seek">
+              <div id="scrubFill" class="scrub-fill"></div>
+            </div>
+            <span id="timeDur" class="time-txt r">0:00</span>
+          </div>
+
+          <div class="exp-bottom">
+            <div class="transport">
+              <button id="prevBtn" class="ibtn" title="Previous">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/>
+                </svg>
+              </button>
+              <button id="playBtn" class="ibtn ibtn-play" title="Play / Pause">
+                <svg id="playIcon" width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M8 5v14l11-7z"/>
+                </svg>
+                <svg id="pauseIcon" width="15" height="15" viewBox="0 0 24 24" fill="currentColor" style="display:none">
+                  <path d="M6 5h4v14H6zm8 0h4v14h-4z"/>
+                </svg>
+              </button>
+              <button id="nextBtn" class="ibtn" title="Next">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/>
+                </svg>
+              </button>
+            </div>
+
+            <div class="vol-pill" title="System Volume (Drag or Scroll Wheel)">
+              <button id="muteBtn" class="vol-btn" title="Mute / Unmute">
+                <svg id="volIcon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+                </svg>
+              </button>
+              <div class="vol-track">
+                <div id="volFill" class="vol-fill"></div>
+                <input id="volRange" class="vol-range" type="range" min="0" max="100" step="1" value="80" />
+              </div>
+              <span id="volPct" class="vol-pct">80%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="volHud" class="vol-hud">
+        <span id="volHudText">Volume 80%</span>
+      </div>
+    </div>
+
+    <canvas id="colorCanvas" width="24" height="24" style="display:none"></canvas>
+
+    <script>
+      const island = document.getElementById('island');
+      const artMini = document.getElementById('artMini');
+      const artBig = document.getElementById('artBig');
+      const titleMini = document.getElementById('titleMini');
+      const titleBig = document.getElementById('titleBig');
+      const artistBig = document.getElementById('artistBig');
+      const sourceLabel = document.getElementById('sourceLabel');
+      const eq = document.getElementById('eq');
+      const hairlineFill = document.getElementById('hairlineFill');
+      const scrubTrack = document.getElementById('scrubTrack');
+      const scrubFill = document.getElementById('scrubFill');
+      const timeCur = document.getElementById('timeCur');
+      const timeDur = document.getElementById('timeDur');
+      const playIcon = document.getElementById('playIcon');
+      const pauseIcon = document.getElementById('pauseIcon');
+      const volFill = document.getElementById('volFill');
+      const volRange = document.getElementById('volRange');
+      const volPct = document.getElementById('volPct');
+      const volHud = document.getElementById('volHud');
+      const volHudText = document.getElementById('volHudText');
+      const pinBtn = document.getElementById('pinBtn');
+      const colorCanvas = document.getElementById('colorCanvas');
+      const colorCtx = colorCanvas.getContext('2d', { willReadFrequently: true });
+
+      const FALLBACK_ART =
+        'data:image/svg+xml;utf8,' +
+        encodeURIComponent(
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#8b5cf6"/><stop offset="100%" stop-color="#ec4899"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#g)"/><path d="M26 42a4 4 0 1 1-2-3.46V22l18-3v17a4 4 0 1 1-2-3.46V23.4l-14 2.3V42z" fill="#fff"/></svg>'
+        );
+
+      let state = {
+        active: false,
+        title: 'SuperMusic Island',
+        artist: 'Waiting for media…',
+        source_label: 'Windows Media',
+        is_playing: false,
+        position_sec: 0,
+        duration_sec: 0,
+        updated_at_ms: Date.now(),
+        volume: 80,
+        muted: false,
+        artwork_data_url: null,
+      };
+
+      let expanded = false;
+      let pinned = false;
+      let dragging = false;
+      let dragPointerId = null;
+      let dragStartX = 0;
+      let dragStartY = 0;
+      let dragMoved = false;
+      let lastArtUrl = '';
+      let leaveTimer = null;
+      let collapseRegionTimer = null;
+      let hudTimer = null;
+
+      function sendIpc(msg) {
+        try {
+          window.ipc.postMessage(msg);
+        } catch (_) {}
+      }
+
+      function fmt(sec) {
+        if (!Number.isFinite(sec) || sec <= 0) return '0:00';
+        const m = Math.floor(sec / 60);
+        const s = Math.floor(sec % 60);
+        return `${m}:${String(s).padStart(2, '0')}`;
+      }
+
+      function computePos() {
+        const base = Number.isFinite(state.position_sec) ? state.position_sec : 0;
+        if (!state.is_playing || !state.updated_at_ms) return base;
+        const elapsed = Math.max(0, (Date.now() - state.updated_at_ms) / 1000);
+        const next = base + elapsed;
+        return state.duration_sec > 0 ? Math.min(state.duration_sec, next) : next;
+      }
+
+      function setExpanded(next) {
+        if (next === expanded) return;
+        expanded = next;
+        if (collapseRegionTimer) {
+          clearTimeout(collapseRegionTimer);
+          collapseRegionTimer = null;
+        }
+        if (expanded) {
+          sendIpc('expand');
+          island.classList.add('expanded');
+          renderTime();
+        } else {
+          island.classList.remove('expanded');
+          collapseRegionTimer = setTimeout(() => {
+            if (!expanded) {
+              sendIpc('collapse');
+            }
+          }, 300);
+        }
+      }
+
+      island.addEventListener('mouseenter', () => {
+        if (leaveTimer) {
+          clearTimeout(leaveTimer);
+          leaveTimer = null;
+        }
+        setExpanded(true);
+      });
+
+      island.addEventListener('mouseleave', () => {
+        if (pinned || dragging) return;
+        leaveTimer = setTimeout(() => {
+          setExpanded(false);
+        }, 280);
+      });
+
+      // Drag anywhere on the island (except buttons/sliders/scrubber) to move across desktop
+      island.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        if (e.target.closest('button, input, .scrub-track')) return;
+        dragPointerId = e.pointerId;
+        dragStartX = e.clientX;
+        dragStartY = e.clientY;
+        dragMoved = false;
+        island.setPointerCapture(e.pointerId);
+      });
+
+      island.addEventListener('pointermove', (e) => {
+        if (dragPointerId !== e.pointerId) return;
+        const dx = Math.abs(e.clientX - dragStartX);
+        const dy = Math.abs(e.clientY - dragStartY);
+        if (!dragMoved && (dx > 3 || dy > 3)) {
+          dragMoved = true;
+          dragging = true;
+          island.classList.add('dragging');
+          sendIpc('drag_start');
+        }
+        if (dragMoved) {
+          sendIpc('drag_move');
+        }
+      });
+
+      const finishDrag = (e) => {
+        if (dragPointerId !== e.pointerId) return;
+        try {
+          island.releasePointerCapture(e.pointerId);
+        } catch (_) {}
+        if (dragMoved) {
+          sendIpc('drag_end');
+        }
+        dragPointerId = null;
+        dragging = false;
+        dragMoved = false;
+        island.classList.remove('dragging');
+      };
+      island.addEventListener('pointerup', finishDrag);
+      island.addEventListener('pointercancel', finishDrag);
+
+      // Double-click background to snap cleanly back to top-center
+      island.addEventListener('dblclick', (e) => {
+        if (e.target.closest('button, input, .scrub-track')) return;
+        sendIpc('recenter');
+      });
+
+      island.addEventListener(
+        'wheel',
+        (e) => {
+          e.preventDefault();
+          const step = e.deltaY < 0 ? 4 : -4;
+          const nextVol = Math.max(0, Math.min(100, (state.muted ? 0 : state.volume) + step));
+          state.volume = nextVol;
+          state.muted = nextVol === 0;
+          renderVolume();
+          sendIpc(`volume:${nextVol}`);
+          showVolHud(nextVol);
+        },
+        { passive: false }
+      );
+
+      function showVolHud(v) {
+        sendIpc('hud_show');
+        volHudText.textContent = v === 0 ? 'Muted' : `Volume ${v}%`;
+        volHud.classList.add('show');
+        if (hudTimer) clearTimeout(hudTimer);
+        hudTimer = setTimeout(() => {
+          volHud.classList.remove('show');
+          sendIpc('hud_hide');
+        }, 1000);
+      }
+
+      document.getElementById('prevBtn').addEventListener('click', () => sendIpc('prev'));
+      document.getElementById('playBtn').addEventListener('click', () => sendIpc('playpause'));
+      document.getElementById('nextBtn').addEventListener('click', () => sendIpc('next'));
+      document.getElementById('muteBtn').addEventListener('click', () => sendIpc('mute'));
+      document.getElementById('hideBtn').addEventListener('click', () => {
+        pinned = false;
+        pinBtn.classList.remove('active');
+        setExpanded(false);
+        sendIpc('hide');
+      });
+      pinBtn.addEventListener('click', () => {
+        pinned = !pinned;
+        pinBtn.classList.toggle('active', pinned);
+        if (pinned) setExpanded(true);
+      });
+
+      volRange.addEventListener('input', (e) => {
+        const nextVol = Number(e.target.value);
+        state.volume = nextVol;
+        state.muted = nextVol === 0;
+        renderVolume();
+        sendIpc(`volume:${nextVol}`);
+      });
+
+      scrubTrack.addEventListener('click', (e) => {
+        if (state.duration_sec <= 0) return;
+        const rect = scrubTrack.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        const target = ratio * state.duration_sec;
+        state.position_sec = target;
+        state.updated_at_ms = Date.now();
+        renderTime();
+        sendIpc(`seek:${target.toFixed(2)}`);
+      });
+
+      function extractCoverTheme(imgEl) {
+        try {
+          colorCtx.clearRect(0, 0, 24, 24);
+          colorCtx.drawImage(imgEl, 0, 0, 24, 24);
+          const data = colorCtx.getImageData(0, 0, 24, 24).data;
+          let rSum = 0, gSum = 0, bSum = 0, wSum = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            const r = data[i], g = data[i + 1], b = data[i + 2];
+            const max = Math.max(r, g, b), min = Math.min(r, g, b);
+            const sat = max === 0 ? 0 : (max - min) / max;
+            const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+            if (lum < 0.08 || lum > 0.94) continue;
+            const w = 0.25 + sat * sat * 3.0;
+            rSum += r * w;
+            gSum += g * w;
+            bSum += b * w;
+            wSum += w;
+          }
+          if (wSum <= 0.1) return;
+          let r = Math.round(rSum / wSum);
+          let g = Math.round(gSum / wSum);
+          let b = Math.round(bSum / wSum);
+
+          // Lift accent lightness so it pops crisply on dark glass
+          const lift = (v) => Math.min(255, Math.round(v * 0.75 + 78));
+          const ar = lift(r), ag = lift(g), ab = lift(b);
+
+          // Deep background wash from cover color
+          const dr = Math.round(r * 0.28 + 10);
+          const dg = Math.round(g * 0.28 + 10);
+          const db = Math.round(b * 0.28 + 14);
+
+          island.style.setProperty('--hi-accent', `rgb(${ar}, ${ag}, ${ab})`);
+          island.style.setProperty('--hi-border', `rgba(${ar}, ${ag}, ${ab}, 0.36)`);
+          island.style.setProperty('--hi-glow', `rgba(${r}, ${g}, ${b}, 0.42)`);
+          island.style.setProperty(
+            '--hi-bg',
+            `linear-gradient(135deg, rgba(${dr}, ${dg}, ${db}, 0.95) 0%, rgba(10, 10, 16, 0.95) 75%)`
+          );
+        } catch (_) {}
+      }
+
+      function renderVolume() {
+        const displayVol = state.muted ? 0 : state.volume;
+        volFill.style.width = `${displayVol}%`;
+        volRange.value = String(displayVol);
+        volPct.textContent = `${displayVol}%`;
+      }
+
+      function renderTime() {
+        const pos = computePos();
+        const dur = state.duration_sec || 0;
+        const pct = dur > 0 ? Math.min(100, (pos / dur) * 100) : 0;
+        hairlineFill.style.width = `${pct}%`;
+        scrubFill.style.width = `${pct}%`;
+        timeCur.textContent = fmt(pos);
+        timeDur.textContent = fmt(dur);
+      }
+
+      function renderAll() {
+        const title = state.title || 'SuperMusic Island';
+        const artist = state.artist || 'Waiting for YouTube Music…';
+        titleMini.textContent = title;
+        titleBig.textContent = title;
+        artistBig.textContent = artist;
+        sourceLabel.textContent = state.source_label || 'Windows Media';
+
+        artMini.classList.toggle('spinning', Boolean(state.is_playing));
+        eq.classList.toggle('playing', Boolean(state.is_playing));
+        playIcon.style.display = state.is_playing ? 'none' : 'block';
+        pauseIcon.style.display = state.is_playing ? 'block' : 'none';
+
+        const artSrc = state.artwork_data_url || FALLBACK_ART;
+        if (artSrc !== lastArtUrl) {
+          lastArtUrl = artSrc;
+          artMini.src = artSrc;
+          artBig.onload = () => {
+            if (state.artwork_data_url) extractCoverTheme(artBig);
+          };
+          artBig.src = artSrc;
+        }
+
+        renderVolume();
+        renderTime();
+      }
+
+      window.__smUpdate = function (next) {
+        if (!next || typeof next !== 'object') return;
+        state = next;
+        renderAll();
+      };
+
+      // Suppress browser context menu so it feels 100% native
+      window.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      // Smooth 500ms progress bar tick only while playing
+      setInterval(() => {
+        if (state.is_playing) renderTime();
+      }, 500);
+
+      renderAll();
+      sendIpc('ready');
+    </script>
+  </body>
+</html>

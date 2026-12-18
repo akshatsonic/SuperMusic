@@ -1,0 +1,235 @@
+import type { PlayerCommand, PlayerUiState } from '../../shared/types';
+
+export function getVideoElement(): HTMLVideoElement | null {
+  return document.querySelector<HTMLVideoElement>('video');
+}
+
+export function isAdPlaying(): boolean {
+  return Boolean(
+    document.querySelector(
+      '#movie_player.ad-showing, #movie_player.ad-interrupting, ytmusic-player.ad-showing'
+    )
+  );
+}
+
+export function isRepeatOneActive(): boolean {
+  const repeatBtn = document.querySelector<HTMLElement>(
+    'ytmusic-player-bar .repeat'
+  );
+  if (!repeatBtn) return false;
+  const label = (
+    repeatBtn.getAttribute('aria-label') ||
+    repeatBtn.getAttribute('title') ||
+    ''
+  ).toLowerCase();
+  return label.includes('repeat one') || label.includes('repeat current');
+}
+
+export function getPlayerElement(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('ytmusic-player');
+}
+
+export function getPlayerBarImg(): HTMLImageElement | null {
+  return document.querySelector<HTMLImageElement>(
+    '.middle-controls .thumbnail-image-wrapper img, ytmusic-player-bar img.image, .ytmusicTrackInfoThumbnail'
+  );
+}
+
+export function getSongImage(): HTMLImageElement | null {
+  return document.querySelector<HTMLImageElement>('#song-image img#img');
+}
+
+export function getTitleElement(): HTMLElement | null {
+  return document.querySelector<HTMLElement>(
+    'ytmusic-player-bar .title, .ytmusicTrackInfoTitle'
+  );
+}
+
+export function getTrackTitleText(): string {
+  const mediaTitle = navigator.mediaSession?.metadata?.title?.trim();
+  if (mediaTitle) return mediaTitle;
+  const el = getTitleElement();
+  return el?.getAttribute('title')?.trim() || el?.textContent?.trim() || '';
+}
+
+export function getTrackArtistText(): string {
+  const mediaArtist = navigator.mediaSession?.metadata?.artist?.trim();
+  if (mediaArtist) return mediaArtist;
+  const byline = document.querySelector<HTMLElement>(
+    'ytmusic-player-bar .byline, ytmusic-player-bar .subtitle'
+  );
+  const raw = byline?.textContent?.trim() || '';
+  if (!raw) return '';
+  return raw.split('•')[0]?.trim() || raw;
+}
+
+export function getTrackAlbumText(): string {
+  return navigator.mediaSession?.metadata?.album?.trim() || '';
+}
+
+export function getIsLiked(): boolean {
+  const likeBtn = document.querySelector<HTMLElement>(
+    'ytmusic-player-bar #button-shape-like button, .middle-controls-buttons #button-shape-like button'
+  );
+  return likeBtn?.getAttribute('aria-pressed') === 'true';
+}
+
+export function getPlaybackVolume(): number {
+  const video = getVideoElement();
+  if (!video) return 100;
+  return Math.round(Math.max(0, Math.min(1, video.volume)) * 100);
+}
+
+export function seekVideo(seconds: number): void {
+  const video = getVideoElement();
+  if (!video || !Number.isFinite(seconds)) return;
+  const max = Number.isFinite(video.duration) ? video.duration : seconds;
+  video.currentTime = Math.max(0, Math.min(max, seconds));
+}
+
+function extractVideoIdFromUrl(rawUrl: string | null | undefined): string | null {
+  if (!rawUrl) return null;
+  try {
+    const parsed = new URL(rawUrl, window.location.origin);
+    const v = parsed.searchParams.get('v');
+    if (v && /^[a-zA-Z0-9_-]{11}$/.test(v)) return v;
+  } catch {
+    // Ignore malformed URLs
+  }
+  const viMatch = rawUrl.match(/\/vi(?:_webp)?\/([a-zA-Z0-9_-]{11})\//);
+  return viMatch?.[1] ?? null;
+}
+
+export function getVideoIdFromPage(): string | null {
+  try {
+    // 1. Live HTML5 player title link (stays synced even while browsing Home)
+    const playerLink = document.querySelector<HTMLAnchorElement>(
+      '#movie_player a.ytp-title-link[href*="v="], ytmusic-player a.ytp-title-link[href*="v="]'
+    );
+    const fromPlayer = extractVideoIdFromUrl(playerLink?.href);
+    if (fromPlayer) return fromPlayer;
+
+    // 2. Player bar track link
+    const barLink = document.querySelector<HTMLAnchorElement>(
+      'ytmusic-player-bar a.yt-simple-endpoint[href*="watch?v="]'
+    );
+    const fromBarLink = extractVideoIdFromUrl(barLink?.href);
+    if (fromBarLink) return fromBarLink;
+
+    // 3. Watch page URL parameter
+    const urlV = new URLSearchParams(window.location.search).get('v');
+    if (urlV && /^[a-zA-Z0-9_-]{11}$/.test(urlV)) return urlV;
+
+    // 4. Player bar or selected queue thumbnail (`/vi/<videoId>/`)
+    const barImg = getPlayerBarImg();
+    const fromBarImg = extractVideoIdFromUrl(barImg?.src);
+    if (fromBarImg) return fromBarImg;
+
+    const selectedQueueImg = document.querySelector<HTMLImageElement>(
+      'ytmusic-player-queue-item[selected] img'
+    );
+    const fromQueueImg = extractVideoIdFromUrl(selectedQueueImg?.src);
+    if (fromQueueImg) return fromQueueImg;
+  } catch {
+    // Ignore URL parsing errors
+  }
+  return null;
+}
+
+export function readPlayerUiState(): PlayerUiState {
+  const player = getPlayerElement();
+  const attr = player?.getAttribute('player-ui-state');
+  switch (attr) {
+    case 'PLAYER_BAR_ONLY':
+    case 'MINIPLAYER':
+    case 'PLAYER_PAGE_OPEN':
+    case 'FULLSCREEN':
+    case 'INACTIVE':
+      return attr;
+    default:
+      return document.querySelector('ytmusic-player-bar')
+        ? 'PLAYER_BAR_ONLY'
+        : 'INACTIVE';
+  }
+}
+
+export function executePlayerCommand(
+  command: PlayerCommand,
+  value?: number
+): void {
+  const video = getVideoElement();
+
+  switch (command) {
+    case 'playpause': {
+      const btn =
+        document.getElementById('play-pause-button') ??
+        document.querySelector<HTMLElement>(
+          'ytmusic-player-bar #play-pause-button'
+        );
+      if (btn) {
+        btn.click();
+      } else if (video) {
+        if (video.paused) void video.play();
+        else video.pause();
+      }
+      break;
+    }
+    case 'next': {
+      document
+        .querySelector<HTMLElement>('ytmusic-player-bar .next-button')
+        ?.click();
+      break;
+    }
+    case 'previous': {
+      document
+        .querySelector<HTMLElement>('ytmusic-player-bar .previous-button')
+        ?.click();
+      break;
+    }
+    case 'rewind': {
+      if (video && Number.isFinite(video.currentTime)) {
+        video.currentTime = Math.max(0, video.currentTime - 10);
+      }
+      break;
+    }
+    case 'forward': {
+      if (video && Number.isFinite(video.duration)) {
+        video.currentTime = Math.min(video.duration, video.currentTime + 10);
+      }
+      break;
+    }
+    case 'like': {
+      document
+        .querySelector<HTMLElement>(
+          'ytmusic-player-bar #button-shape-like button, .middle-controls-buttons #button-shape-like button'
+        )
+        ?.click();
+      break;
+    }
+    case 'seek': {
+      if (typeof value === 'number') {
+        seekVideo(value);
+      }
+      break;
+    }
+    case 'volume': {
+      if (video && typeof value === 'number' && Number.isFinite(value)) {
+        video.muted = value <= 0;
+        video.volume = Math.max(0, Math.min(1, value / 100));
+      }
+      break;
+    }
+    case 'shuffle': {
+      document
+        .querySelector<HTMLElement>('ytmusic-player-bar .shuffle')
+        ?.click();
+      break;
+    }
+    case 'repeat': {
+      document
+        .querySelector<HTMLElement>('ytmusic-player-bar .repeat')
+        ?.click();
+      break;
+    }
+  }
+}
