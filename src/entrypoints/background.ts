@@ -359,16 +359,31 @@ function isYtmTabUrl(url?: string): boolean {
   return Boolean(url && url.startsWith('https://music.youtube.com/'));
 }
 
+let sessionSyncSeq = 0;
+
 async function syncYtmSessionAndBridge(options?: {
   candidateMeta?: NowPlayingState;
   excludedTabId?: number;
   forceYtmOpen?: boolean;
-}): Promise<void> {
+  resetSession?: boolean;
+}): Promise<{ active: boolean; nowPlaying: NowPlayingState }> {
+  const seq = ++sessionSyncSeq;
   let ytmTabs: chrome.tabs.Tab[] = [];
   try {
     ytmTabs = await chrome.tabs.query({ url: 'https://music.youtube.com/*' });
   } catch {
     ytmTabs = [];
+  }
+  if (seq !== sessionSyncSeq) {
+    const latest = await chrome.storage.local
+      .get([STORAGE_KEYS.ISLAND_ACTIVE, STORAGE_KEYS.NOW_PLAYING])
+      .catch(() => ({} as Record<string, unknown>));
+    return {
+      active: Boolean(latest[STORAGE_KEYS.ISLAND_ACTIVE]),
+      nowPlaying:
+        (latest[STORAGE_KEYS.NOW_PLAYING] as NowPlayingState | undefined) ??
+        DEFAULT_NOW_PLAYING,
+    };
   }
 
   if (options?.excludedTabId !== undefined) {
@@ -379,12 +394,24 @@ async function syncYtmSessionAndBridge(options?: {
   const stored = await chrome.storage.local
     .get([STORAGE_KEYS.NOW_PLAYING, STORAGE_KEYS.ISLAND_ACTIVE])
     .catch(() => ({} as Record<string, unknown>));
+  if (seq !== sessionSyncSeq) {
+    return {
+      active: Boolean(stored[STORAGE_KEYS.ISLAND_ACTIVE]),
+      nowPlaying:
+        (stored[STORAGE_KEYS.NOW_PLAYING] as NowPlayingState | undefined) ??
+        DEFAULT_NOW_PLAYING,
+    };
+  }
 
   const prevActive = Boolean(stored[STORAGE_KEYS.ISLAND_ACTIVE]);
   const prevNp = stored[STORAGE_KEYS.NOW_PLAYING] as NowPlayingState | undefined;
 
-  if (!ytmOpen) {
-    if (prevActive || hasRealTrackTitle(prevNp?.title)) {
+  if (!ytmOpen || options?.resetSession) {
+    if (
+      prevActive ||
+      stored[STORAGE_KEYS.ISLAND_ACTIVE] !== false ||
+      hasRealTrackTitle(prevNp?.title)
+    ) {
       await chrome.storage.local
         .set({
           [STORAGE_KEYS.ISLAND_ACTIVE]: false,
@@ -394,10 +421,10 @@ async function syncYtmSessionAndBridge(options?: {
     }
     postNowPlayingToIsland({
       ...DEFAULT_NOW_PLAYING,
-      ytmOpen: false,
+      ytmOpen,
       sessionActive: false,
     });
-    return;
+    return { active: false, nowPlaying: DEFAULT_NOW_PLAYING };
   }
 
   const np = options?.candidateMeta ?? prevNp;
@@ -405,7 +432,7 @@ async function syncYtmSessionAndBridge(options?: {
   const sessionActive =
     hasTrack && (Boolean(np?.isPlaying) || prevActive);
 
-  if (sessionActive !== prevActive) {
+  if (sessionActive !== prevActive || stored[STORAGE_KEYS.ISLAND_ACTIVE] === undefined) {
     await chrome.storage.local
       .set({ [STORAGE_KEYS.ISLAND_ACTIVE]: sessionActive })
       .catch(() => {});
@@ -417,13 +444,14 @@ async function syncYtmSessionAndBridge(options?: {
       ytmOpen: true,
       sessionActive,
     });
-  } else {
-    postNowPlayingToIsland({
-      ...DEFAULT_NOW_PLAYING,
-      ytmOpen: true,
-      sessionActive: false,
-    });
+    return { active: sessionActive, nowPlaying: np };
   }
+  postNowPlayingToIsland({
+    ...DEFAULT_NOW_PLAYING,
+    ytmOpen: true,
+    sessionActive: false,
+  });
+  return { active: false, nowPlaying: DEFAULT_NOW_PLAYING };
 }
 
 export default defineBackground(() => {
@@ -442,16 +470,24 @@ export default defineBackground(() => {
   });
   chrome.runtime.onStartup.addListener(() => {
     void injectIslandIntoAllOpenTabs();
-    void syncYtmSessionAndBridge();
+    // Always start a new browser session hidden until YTM actually starts playing
+    void syncYtmSessionAndBridge({ resetSession: true });
   });
   chrome.tabs.onActivated.addListener(({ tabId }) => {
     void chrome.tabs
       .get(tabId)
       .then((tab) => injectIslandIntoTab(tabId, tab.url))
       .catch(() => {});
+    void syncYtmSessionAndBridge();
   });
   chrome.tabs.onRemoved.addListener((tabId) => {
     void syncYtmSessionAndBridge({ excludedTabId: tabId });
+    globalThis.setTimeout(() => {
+      void syncYtmSessionAndBridge();
+    }, 250);
+  });
+  chrome.windows?.onRemoved?.addListener(() => {
+    void syncYtmSessionAndBridge();
   });
   chrome.tabs.onUpdated.addListener((_tabId, changeInfo) => {
     if (changeInfo.url !== undefined) {
@@ -515,6 +551,25 @@ export default defineBackground(() => {
             forceYtmOpen: isYtmTabUrl(sender.tab?.url),
           });
           return false;
+        }
+
+        case 'CHECK_ISLAND_SESSION': {
+          void syncYtmSessionAndBridge()
+            .then((res) => {
+              try {
+                sendResponse(res);
+              } catch {
+                // Ignore if sender tab closed before reply arrived
+              }
+            })
+            .catch(() => {
+              try {
+                sendResponse({ active: false });
+              } catch {
+                // Ignore
+              }
+            });
+          return true;
         }
 
         case 'FETCH_IMAGE_DATA_URL': {

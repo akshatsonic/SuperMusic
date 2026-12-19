@@ -363,6 +363,7 @@ export type RuntimeMessage =
   | { type: 'START_TOUR' }
   | { type: 'FOCUS_YTM_TAB' }
   | { type: 'SYNC_ISLAND_META'; nowPlaying: NowPlayingState }
+  | { type: 'CHECK_ISLAND_SESSION' }
   | { type: 'FETCH_IMAGE_DATA_URL'; url: string }
   | {
       type: 'FETCH_LYRICS';

@@ -564,8 +564,33 @@ function HyperIslandApp() {
     };
 
     chrome.storage.onChanged.addListener(onChanged);
+
+    const verifyLiveSession = () => {
+      void sendRuntimeMessage<{ active?: boolean; nowPlaying?: NowPlayingState }>({
+        type: 'CHECK_ISLAND_SESSION',
+      }).then((res) => {
+        if (!res) return;
+        const active = Boolean(res.active);
+        setSessionActive(active);
+        if (!active) {
+          setExpanded(false);
+          setDismissed(false);
+        } else if (res.nowPlaying) {
+          setNowPlaying(res.nowPlaying);
+          setDisplayTime(computeLiveTime(res.nowPlaying));
+        }
+      });
+    };
+
+    verifyLiveSession();
+    const onTabVisible = () => {
+      if (!document.hidden) verifyLiveSession();
+    };
+    document.addEventListener('visibilitychange', onTabVisible);
+
     return () => {
       chrome.storage.onChanged.removeListener(onChanged);
+      document.removeEventListener('visibilitychange', onTabVisible);
       if (hoverTimerRef.current !== null) {
         window.clearTimeout(hoverTimerRef.current);
       }
@@ -619,7 +644,7 @@ function HyperIslandApp() {
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [updateVolume, enabled, dismissed, nowPlaying.title]);
+  }, [updateVolume, enabled, dismissed, nowPlaying.title, sessionActive]);
 
   const hasTrack =
     Boolean(nowPlaying.title) &&
