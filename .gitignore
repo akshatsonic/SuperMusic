@@ -31,3 +31,6 @@ desktop.ini
 .idea/
 *.swp
 *.swo
+
+# Internal planning & store submission notes
+docs/

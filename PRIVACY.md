@@ -11,7 +11,7 @@ All settings and preferences — including visual theme and skin choices, 10-ban
 
 ## External Network Requests
 SuperMusic makes limited network requests strictly required for its features:
-- **LRCLIB (`https://lrclib.net`)**: When you play a track, SuperMusic queries LRCLIB with only the public track title, artist name, album name, and track duration to fetch time-synced or plain lyrics. No personal user identifiers, browser cookies, or listening history are included.
+- **lrc.red (`https://lrc.red`) & LRCLIB (`https://lrclib.net`)**: When you play a track, SuperMusic queries these community lyrics providers with only the public track title, artist name, album name, and track duration to fetch word-synced or line-synced lyrics. No personal user identifiers, browser cookies, or listening history are included.
 - **YouTube Music & Google Image CDNs (`https://music.youtube.com`, `https://i.ytimg.com`, `https://*.googleusercontent.com`)**: Reads public track/artist metadata and fetches album cover artwork in the extension background worker solely to extract color palettes for adaptive themes and generate offline PNG lyric share cards without CORS canvas restrictions.
 
 ## Data Sharing & Selling
@@ -23,7 +23,7 @@ SuperMusic does **not** sell, rent, trade, or transfer any user data to third pa
 - **`tabs`**: Finds/focuses your YouTube Music tab to deliver playback commands from the Popup or Top Mini-Bar.
 - **`scripting`**: Mounts the optional cross-tab Top Mini-Bar into eligible open HTTP/HTTPS tabs and triggers native navigation when selecting tracks in Cinema View.
 - **`declarativeNetRequest`**: Applies the bundled static `rules/adblock.json` ruleset when the built-in Ad & Promo Blocker toggle is enabled.
-- **Host permissions**: Limited to YouTube Music enhancement, cover artwork CORS-safe color extraction, LRCLIB lyrics lookups, and the optional cross-tab Top Mini-Bar (`http://*/*`, `https://*/*`).
+- **Host permissions**: Limited to YouTube Music enhancement, cover artwork CORS-safe color extraction, `lrc.red` and LRCLIB lyrics lookups, and the optional cross-tab Top Mini-Bar (`http://*/*`, `https://*/*`).
 
 ## Contact
 Questions or privacy inquiries: **championabood10@gmail.com**
