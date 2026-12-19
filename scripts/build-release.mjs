@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   copyFileSync,
   existsSync,
@@ -241,6 +242,22 @@ run(
 
 // Remove intermediate .ico from release upload dir so release folder only holds uploadable assets
 rmSync(icoPath, { force: true });
+
+// 6. Generate SHA256SUMS.txt for reproducible verification
+const files = readdirSync(RELEASE_DIR)
+  .filter((f) => f !== 'SHA256SUMS.txt')
+  .sort();
+const checksumLines = files.map((file) => {
+  const digest = createHash('sha256')
+    .update(readFileSync(join(RELEASE_DIR, file)))
+    .digest('hex');
+  return `${digest}  ${file}`;
+});
+writeFileSync(
+  join(RELEASE_DIR, 'SHA256SUMS.txt'),
+  `${checksumLines.join('\n')}\n`,
+  'utf8'
+);
 
 console.log('\nRelease assets ready in release/:');
 for (const f of readdirSync(RELEASE_DIR)) {
