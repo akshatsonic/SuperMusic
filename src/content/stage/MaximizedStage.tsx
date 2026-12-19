@@ -61,33 +61,126 @@ function formatSec(sec: number): string {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
+type CaptureStreamVideo = HTMLVideoElement & {
+  captureStream?: (fps?: number) => MediaStream;
+  mozCaptureStream?: (fps?: number) => MediaStream;
+  requestVideoFrameCallback?: (cb: () => void) => number;
+  cancelVideoFrameCallback?: (id: number) => void;
+};
+
 function StageVideoCanvas() {
+  const mirrorVideoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [hasFrame, setHasFrame] = useState(false);
+  const [hasStream, setHasStream] = useState(false);
+  const [hasCanvasFrame, setHasCanvasFrame] = useState(false);
 
   useEffect(() => {
     let rafId = 0;
     let vfcId = 0;
-    let vfcVideo:
-      | (HTMLVideoElement & {
-          requestVideoFrameCallback?: (cb: () => void) => number;
-          cancelVideoFrameCallback?: (id: number) => void;
-        })
-      | null = null;
+    let vfcVideo: CaptureStreamVideo | null = null;
     let boundVideo: HTMLVideoElement | null = null;
+    let attachedStream: MediaStream | null = null;
+    let streamSourceVideo: HTMLVideoElement | null = null;
+    let streamReady = false;
+    let canvasActive = false;
     let lastDrawnVideo: HTMLVideoElement | null = null;
     let lastDrawnTime = -1;
     let lastDrawnSize = '';
-    let activeFlag = false;
     let disposed = false;
 
-    const setActive = (next: boolean) => {
-      if (activeFlag === next) return;
-      activeFlag = next;
-      setHasFrame(next);
+    const setStreamState = (next: boolean) => {
+      if (streamReady === next) return;
+      streamReady = next;
+      setHasStream(next);
     };
 
-    const drawFrame = (force = false) => {
+    const setCanvasState = (next: boolean) => {
+      if (canvasActive === next) return;
+      canvasActive = next;
+      setHasCanvasFrame(next);
+    };
+
+    const clearStream = () => {
+      if (attachedStream) {
+        for (const track of attachedStream.getTracks()) {
+          try {
+            track.stop();
+          } catch {
+            // Ignore track stop failures
+          }
+        }
+        attachedStream = null;
+      }
+      streamSourceVideo = null;
+      const mirror = mirrorVideoRef.current;
+      if (mirror && mirror.srcObject) {
+        mirror.srcObject = null;
+      }
+      setStreamState(false);
+    };
+
+    const tryAttachStream = (video: HTMLVideoElement): boolean => {
+      if (disposed || document.hidden) return false;
+      const mirror = mirrorVideoRef.current;
+      if (!mirror) return false;
+      if (
+        video.readyState < 2 ||
+        video.videoWidth < 64 ||
+        video.videoHeight < 64 ||
+        isAudioOnlyMode() ||
+        isAdPlaying()
+      ) {
+        if (streamReady) clearStream();
+        return false;
+      }
+
+      const liveTracks = attachedStream?.getVideoTracks() ?? [];
+      if (
+        streamSourceVideo === video &&
+        liveTracks.some((t) => t.readyState === 'live') &&
+        mirror.srcObject === attachedStream
+      ) {
+        if (!streamReady && mirror.readyState >= 2) {
+          setStreamState(true);
+        }
+        if (mirror.paused) {
+          void mirror.play().catch(() => {});
+        }
+        return true;
+      }
+
+      const src = video as CaptureStreamVideo;
+      const captureFn = src.captureStream ?? src.mozCaptureStream;
+      if (typeof captureFn !== 'function') return false;
+
+      try {
+        clearStream();
+        const captured = captureFn.call(video);
+        const vTracks = captured.getVideoTracks();
+        if (vTracks.length === 0) return false;
+
+        // Only mirror video tracks so audio stays exclusively on the main YTM pipeline
+        for (const aTrack of captured.getAudioTracks()) {
+          try {
+            aTrack.stop();
+          } catch {
+            // Ignore audio track cleanup errors
+          }
+        }
+        const videoOnly = new MediaStream(vTracks);
+        attachedStream = videoOnly;
+        streamSourceVideo = video;
+        mirror.muted = true;
+        mirror.srcObject = videoOnly;
+        void mirror.play().catch(() => {});
+        return true;
+      } catch {
+        clearStream();
+        return false;
+      }
+    };
+
+    const drawCanvasFrame = (force = false) => {
       if (disposed || document.hidden) return;
       const canvas = canvasRef.current;
       const video = getVideoElement();
@@ -101,23 +194,22 @@ function StageVideoCanvas() {
         isAdPlaying()
       ) {
         lastDrawnTime = -1;
-        setActive(false);
+        setCanvasState(false);
         return;
       }
 
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const targetW = Math.min(
-        1280,
-        Math.max(320, Math.round((canvas.clientWidth || 560) * dpr))
-      );
-      const targetH = Math.min(
-        720,
-        Math.max(180, Math.round((canvas.clientHeight || 315) * dpr))
-      );
+      // When GPU captureStream video is actively playing, skip redundant 2D canvas blits
+      if (streamReady && !video.paused && !force) {
+        return;
+      }
+
+      // Cap fallback 2D canvas at 1x CSS pixels (max 720x405) to stay lightweight
+      const targetW = Math.min(720, Math.max(320, Math.round(canvas.clientWidth || 560)));
+      const targetH = Math.min(405, Math.max(180, Math.round(canvas.clientHeight || 315)));
       const sizeKey = `${targetW}x${targetH}`;
       if (
         !force &&
-        activeFlag &&
+        canvasActive &&
         video.paused &&
         video === lastDrawnVideo &&
         video.currentTime === lastDrawnTime &&
@@ -147,9 +239,9 @@ function StageVideoCanvas() {
         lastDrawnVideo = video;
         lastDrawnTime = video.currentTime;
         lastDrawnSize = sizeKey;
-        setActive(true);
+        setCanvasState(true);
       } catch {
-        setActive(false);
+        setCanvasState(false);
       }
     };
 
@@ -164,17 +256,44 @@ function StageVideoCanvas() {
       }
     };
 
+    const syncSource = (forceCanvas = false) => {
+      if (disposed) return;
+      bindVideoIfNeeded();
+      const video = boundVideo;
+      if (!video) {
+        clearStream();
+        setCanvasState(false);
+        return;
+      }
+      const hasCapture = tryAttachStream(video);
+      if (!hasCapture || forceCanvas || !streamReady || video.paused) {
+        drawCanvasFrame(forceCanvas);
+      }
+    };
+
     const onVideoEvent = () => {
-      drawFrame(true);
+      syncSource(true);
       cancelPending();
       scheduleNext();
     };
 
+    const onMirrorReady = () => {
+      const mirror = mirrorVideoRef.current;
+      if (mirror && mirror.videoWidth >= 64 && attachedStream) {
+        setStreamState(true);
+        cancelPending();
+      }
+    };
+
     const detachVideo = () => {
       if (!boundVideo) return;
+      boundVideo.removeEventListener('loadedmetadata', onVideoEvent);
       boundVideo.removeEventListener('loadeddata', onVideoEvent);
+      boundVideo.removeEventListener('playing', onVideoEvent);
+      boundVideo.removeEventListener('resize', onVideoEvent);
       boundVideo.removeEventListener('seeked', onVideoEvent);
       boundVideo.removeEventListener('play', onVideoEvent);
+      boundVideo.removeEventListener('pause', onVideoEvent);
       boundVideo.removeEventListener('emptied', onVideoEvent);
       boundVideo = null;
     };
@@ -183,18 +302,30 @@ function StageVideoCanvas() {
       const nextVideo = getVideoElement();
       if (nextVideo === boundVideo) return;
       detachVideo();
+      clearStream();
       if (!nextVideo) return;
       boundVideo = nextVideo;
+      boundVideo.addEventListener('loadedmetadata', onVideoEvent);
       boundVideo.addEventListener('loadeddata', onVideoEvent);
+      boundVideo.addEventListener('playing', onVideoEvent);
+      boundVideo.addEventListener('resize', onVideoEvent);
       boundVideo.addEventListener('seeked', onVideoEvent);
       boundVideo.addEventListener('play', onVideoEvent);
+      boundVideo.addEventListener('pause', onVideoEvent);
       boundVideo.addEventListener('emptied', onVideoEvent);
     };
 
     const scheduleNext = () => {
       if (disposed) return;
       bindVideoIfNeeded();
-      const video = boundVideo as typeof vfcVideo;
+      const video = boundVideo as CaptureStreamVideo | null;
+
+      // Once GPU captureStream is actively presenting frames on the <video>,
+      // stop polling per-frame callbacks completely!
+      if (streamReady && video && !video.paused && !video.ended) {
+        return;
+      }
+
       if (
         video &&
         !video.paused &&
@@ -204,37 +335,74 @@ function StageVideoCanvas() {
         vfcVideo = video;
         vfcId = video.requestVideoFrameCallback(() => {
           vfcId = 0;
-          drawFrame(true);
+          if (!tryAttachStream(video) || !streamReady) {
+            drawCanvasFrame(true);
+          }
           scheduleNext();
         });
-      } else {
+      } else if (video && !video.paused && !video.ended) {
         rafId = window.requestAnimationFrame(() => {
           rafId = 0;
-          drawFrame(false);
+          if (!tryAttachStream(video) || !streamReady) {
+            drawCanvasFrame(false);
+          }
           scheduleNext();
         });
       }
     };
 
-    bindVideoIfNeeded();
-    drawFrame(true);
+    const mirrorEl = mirrorVideoRef.current;
+    mirrorEl?.addEventListener('loadeddata', onMirrorReady);
+    mirrorEl?.addEventListener('canplay', onMirrorReady);
+    mirrorEl?.addEventListener('playing', onMirrorReady);
+
+    syncSource(true);
     scheduleNext();
+
+    const healthCheckId = window.setInterval(() => {
+      if (disposed || document.hidden) return;
+      const v = getVideoElement();
+      if (v && !isAudioOnlyMode() && !isAdPlaying() && !streamReady) {
+        syncSource(false);
+        scheduleNext();
+      } else if ((!v || isAudioOnlyMode() || isAdPlaying()) && (streamReady || canvasActive)) {
+        clearStream();
+        setCanvasState(false);
+      }
+    }, 1000);
 
     return () => {
       disposed = true;
+      window.clearInterval(healthCheckId);
+      mirrorEl?.removeEventListener('loadeddata', onMirrorReady);
+      mirrorEl?.removeEventListener('canplay', onMirrorReady);
+      mirrorEl?.removeEventListener('playing', onMirrorReady);
       cancelPending();
+      clearStream();
       detachVideo();
     };
   }, []);
 
   return (
-    <canvas
-      ref={canvasRef}
-      className={`sm-stage-video-canvas ${
-        hasFrame ? 'sm-stage-video-canvas--active' : ''
-      }`}
-      aria-hidden="true"
-    />
+    <>
+      <canvas
+        ref={canvasRef}
+        className={`sm-stage-video-canvas ${
+          hasCanvasFrame && !hasStream ? 'sm-stage-video-canvas--active' : ''
+        }`}
+        aria-hidden="true"
+      />
+      <video
+        ref={mirrorVideoRef}
+        muted
+        playsInline
+        autoPlay
+        className={`sm-stage-video-canvas sm-stage-video-stream ${
+          hasStream ? 'sm-stage-video-canvas--active' : ''
+        }`}
+        aria-hidden="true"
+      />
+    </>
   );
 }
 

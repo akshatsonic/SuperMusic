@@ -68,6 +68,7 @@ export function StageBackgroundCanvas({
     let beatHeat: BeatHeatState = { ...INITIAL_BEAT_HEAT };
     let freqData = new Uint8Array(new ArrayBuffer(512));
     let timeData = new Uint8Array(new ArrayBuffer(1024));
+    let lastCssSlowSyncMs = 0;
 
     const shockwaves: ShockwaveRing[] = [];
     const embers: EmberParticle[] = Array.from({ length: 42 }, () => ({
@@ -88,10 +89,13 @@ export function StageBackgroundCanvas({
         return;
       }
 
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      // Ambient background effects look identical upscaled from <= 960x540 and cut GPU fill cost ~85%
       const rect = canvas.getBoundingClientRect();
-      const targetW = Math.max(1, Math.floor(rect.width * dpr));
-      const targetH = Math.max(1, Math.floor(rect.height * dpr));
+      const rawW = rect.width || window.innerWidth || 1280;
+      const rawH = rect.height || window.innerHeight || 720;
+      const renderScale = Math.min(0.6, 960 / Math.max(1, rawW));
+      const targetW = Math.max(1, Math.floor(rawW * renderScale));
+      const targetH = Math.max(1, Math.floor(rawH * renderScale));
 
       if (canvas.width !== targetW || canvas.height !== targetH) {
         canvas.width = targetW;
@@ -181,50 +185,46 @@ export function StageBackgroundCanvas({
         const pulse = stg.artworkBeatBounce ? shift.scalePulse : 1;
         const tilt = stg.artworkBeatBounce ? shift.tiltDeg * tiltSign : 0;
 
+        // Fast GPU compositor-only transform variables
         rootEl.style.setProperty('--sm-beat-scale', pulse.toFixed(4));
         rootEl.style.setProperty('--sm-beat-tilt', `${tilt.toFixed(2)}deg`);
-        rootEl.style.setProperty(
-          '--sm-beat-glow-spread',
-          `${Math.round(shift.glowSpreadPx)}px`
-        );
+        rootEl.style.setProperty('--sm-bg-scale', shift.bgScale.toFixed(4));
         rootEl.style.setProperty(
           '--sm-beat-glow-alpha',
           shift.glowAlpha.toFixed(3)
         );
-        rootEl.style.setProperty(
-          '--sm-beat-hue',
-          `${shift.shiftedHue.toFixed(1)}`
-        );
-        rootEl.style.setProperty('--sm-art-hue', `${artTone.h.toFixed(1)}`);
-        rootEl.style.setProperty(
-          '--sm-art-glow-chroma',
-          `${artGlowChroma.toFixed(3)}`
-        );
-        rootEl.style.setProperty(
-          '--sm-art-border-color',
-          oklchToCss(
-            isMonoCover ? 0.85 : 0.76,
-            isMonoCover ? 0.008 : Math.min(0.24, artTone.c * 0.9),
-            artTone.h,
-            0.32
-          )
-        );
 
-        rootEl.style.setProperty('--sm-bg-scale', shift.bgScale.toFixed(4));
-        rootEl.style.setProperty(
-          '--sm-bg-bright',
-          shift.bgBrightness.toFixed(3)
-        );
-        rootEl.style.setProperty('--sm-bg-sat', shift.bgSaturate.toFixed(3));
+        // Throttle color/border CSS updates (~12fps) so Stage doesn't recalc styles across lyric lines at 60fps
+        if (nowMs - lastCssSlowSyncMs >= 80) {
+          lastCssSlowSyncMs = nowMs;
+          rootEl.style.setProperty(
+            '--sm-beat-hue',
+            `${shift.shiftedHue.toFixed(1)}`
+          );
+          rootEl.style.setProperty('--sm-art-hue', `${artTone.h.toFixed(1)}`);
+          rootEl.style.setProperty(
+            '--sm-art-glow-chroma',
+            `${artGlowChroma.toFixed(3)}`
+          );
+          rootEl.style.setProperty(
+            '--sm-art-border-color',
+            oklchToCss(
+              isMonoCover ? 0.85 : 0.76,
+              isMonoCover ? 0.008 : Math.min(0.24, artTone.c * 0.9),
+              artTone.h,
+              0.32
+            )
+          );
+        }
       }
 
       phase += dtSec * (0.34 * shift.speedMult);
 
       const ctx = canvas.getContext('2d');
-      if (ctx && rect.width > 0 && rect.height > 0) {
-        const W = rect.width;
-        const H = rect.height;
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (ctx && rawW > 0 && rawH > 0) {
+        const W = rawW;
+        const H = rawH;
+        ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
         ctx.clearRect(0, 0, W, H);
 
         const artCenterX =

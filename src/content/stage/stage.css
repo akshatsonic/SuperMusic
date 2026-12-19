@@ -58,9 +58,9 @@
   width: calc(100% + 80px);
   height: calc(100% + 80px);
   object-fit: cover;
-  filter: blur(72px) saturate(var(--sm-bg-sat, 1.45)) brightness(var(--sm-bg-bright, 0.44));
+  filter: blur(72px) saturate(1.42) brightness(0.42);
   transform: scale(var(--sm-bg-scale, 1.12));
-  will-change: transform, filter;
+  will-change: transform;
   transition: opacity 600ms ease;
 }
 
@@ -279,19 +279,21 @@
   border: 1px solid var(--sm-art-border-color, rgb(255 255 255 / 0.16));
   background: rgb(255 255 255 / 0.05);
   transform: scale(var(--sm-beat-scale, 1)) rotate(var(--sm-beat-tilt, 0deg));
-  will-change: transform, box-shadow;
+  will-change: transform;
   transition:
     width 320ms cubic-bezier(0.22, 1, 0.36, 1),
     border-radius 280ms ease;
   box-shadow:
     0 32px 84px rgb(0 0 0 / 0.65),
-    0 0 var(--sm-beat-glow-spread, 64px) oklch(66% var(--sm-art-glow-chroma, 0.22) var(--sm-art-hue, var(--sm-beat-hue, 285)) / var(--sm-beat-glow-alpha, 0.34));
+    0 0 56px oklch(66% var(--sm-art-glow-chroma, 0.22) var(--sm-art-hue, 285) / 0.32);
 }
 
 .sm-stage-art-frame--video {
   width: min(560px, 44vw, 68vh);
   aspect-ratio: 16 / 9;
   border-radius: 22px;
+  transform: none;
+  will-change: auto;
 }
 
 @media (max-width: 920px) {
@@ -393,6 +395,11 @@
 
 .sm-stage-video-canvas--active {
   opacity: 1;
+}
+
+.sm-stage-video-stream {
+  object-fit: cover;
+  background: #000;
 }
 
 .sm-stage-viz-canvas {
