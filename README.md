@@ -80,7 +80,15 @@
 
 ## Easy Installation Guide
 
-No Node.js, Rust, or coding tools needed. Pick your OS below:
+No Node.js, Rust, or coding tools needed. Download directly from **[Releases (v2.3.0)](https://github.com/madireis/SuperMusic/releases/tag/v2.3.0)**:
+
+| Platform / Browser | Direct Download |
+| --- | --- |
+| **Windows (1-Click Installer — Extension + Desktop Pill)** | [**`SuperMusic-Setup-2.3.0.exe`**](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Setup-2.3.0.exe) |
+| **Chrome / Brave / Edge / Opera / Vivaldi** | [**`SuperMusic-2.3.0-Chrome-Brave-Edge-Opera.zip`**](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-2.3.0-Chrome-Brave-Edge-Opera.zip) |
+| **Firefox (128+)** | [**`SuperMusic-2.3.0-Firefox.zip`**](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-2.3.0-Firefox.zip) |
+| **Windows Desktop Pill Only (Portable)** | [**`SuperMusic-Desktop-Island-2.3.0-win64-portable.zip`**](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Desktop-Island-2.3.0-win64-portable.zip) |
+| **macOS / Linux (1-Line Script)** | [**`install.sh`**](https://github.com/madireis/SuperMusic/releases/latest/download/install.sh) |
 
 ### Option A: Windows — 1-Click Installer *(Recommended)*
 
