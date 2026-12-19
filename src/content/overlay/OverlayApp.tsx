@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  ArrowUpCircle,
   BarChart3,
   BookOpen,
   Bug,
@@ -27,6 +28,7 @@ import { ReviewPromptBanner } from '../../components/ReviewPromptBanner';
 import { SuperMusicLogo } from '../../components/SuperMusicLogo';
 import { SupportLinksCard } from '../../components/SupportLinksCard';
 import { oklchToCss } from '../../lib/color/oklch';
+import { useUpdateInfo } from '../../lib/update/useUpdateInfo';
 import {
   EQ_BAND_LABELS,
   VIBE_PRESETS,
@@ -128,6 +130,7 @@ export function OverlayApp() {
   const audioEngine = useAudioEngine();
   const tab = useSuperMusicStore((s) => s.drawerTab);
   const setTab = useSuperMusicStore((s) => s.setDrawerTab);
+  const updateInfo = useUpdateInfo();
   const [nowMs, setNowMs] = useState(Date.now());
   const [discordAppId, setDiscordAppId] = useState('');
   const [discordLinked, setDiscordLinked] = useState(false);
@@ -450,6 +453,21 @@ export function OverlayApp() {
                   </button>
                 </div>
               </div>
+
+              {updateInfo && (
+                <a
+                  href={updateInfo.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="sm-update-banner"
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <ArrowUpCircle size={13} />
+                    Update v{updateInfo.latestVersion} ready
+                  </span>
+                  <span style={{ fontWeight: 800 }}>Download →</span>
+                </a>
+              )}
 
               <div className="sm-tabs">
                 {(

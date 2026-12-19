@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   Activity,
+  ArrowUpCircle,
   BarChart3,
   Bug,
   Clapperboard,
@@ -27,6 +28,7 @@ import { SuperMusicLogo } from '../../components/SuperMusicLogo';
 import { ThemeControls } from '../../components/ThemeControls';
 import { ToolsControls } from '../../components/ToolsControls';
 import { oklchToCss } from '../../lib/color/oklch';
+import { useUpdateInfo } from '../../lib/update/useUpdateInfo';
 import { useI18n } from '../../shared/i18n';
 import {
   DEVELOPER_EMAIL,
@@ -41,6 +43,7 @@ type PopupTab = 'themes' | 'audio' | 'polish' | 'stats' | 'tools';
 export function App() {
   const { t, dir } = useI18n();
   const [tab, setTab] = useState<PopupTab>('themes');
+  const updateInfo = useUpdateInfo();
   const nowPlaying = useSuperMusicStore((s) => s.nowPlaying);
   const palette = useSuperMusicStore((s) => s.palette);
   const polish = useSuperMusicStore((s) => s.settings.polish);
@@ -105,6 +108,23 @@ export function App() {
           </button>
         </div>
       </header>
+
+      {updateInfo && (
+        <a
+          href={updateInfo.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mx-3.5 mt-2.5 flex items-center justify-between rounded-xl border border-emerald-400/30 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-semibold text-emerald-100 transition hover:bg-emerald-500/25"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <ArrowUpCircle size={13} className="text-emerald-300" />
+            Update v{updateInfo.latestVersion} ready
+          </span>
+          <span className="text-[10.5px] font-bold text-emerald-300">
+            Download →
+          </span>
+        </a>
+      )}
 
       {/* Now Playing Hero Card */}
       <div className="mx-3.5 mt-3 rounded-2xl border border-white/10 bg-white/[0.05] p-3 backdrop-blur-xl">

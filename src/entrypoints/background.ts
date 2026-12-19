@@ -5,6 +5,12 @@ import {
   parseLrcRedSongJson,
   pickBestLrcRedHit,
 } from '../lib/lyrics/lrcRedParser';
+import {
+  GITHUB_RELEASES_LATEST_API,
+  UPDATE_CHECK_INTERVAL_MS,
+  hasPendingUpdate,
+  sanitizeReleaseUrl,
+} from '../lib/update/versionCheck';
 import { STORAGE_KEYS } from '../shared/store';
 import type {
   FetchImageResponse,
@@ -13,6 +19,7 @@ import type {
   NowPlayingState,
   PlayerCommand,
   RuntimeMessage,
+  UpdateInfo,
 } from '../shared/types';
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
@@ -359,6 +366,67 @@ function isYtmTabUrl(url?: string): boolean {
   return Boolean(url && url.startsWith('https://music.youtube.com/'));
 }
 
+let updateCheckInFlight: Promise<UpdateInfo | null> | null = null;
+
+async function checkForAppUpdate(force = false): Promise<UpdateInfo | null> {
+  if (updateCheckInFlight) return updateCheckInFlight;
+
+  const task = (async (): Promise<UpdateInfo | null> => {
+    const currentVersion = chrome.runtime?.getManifest?.()?.version ?? '2.3.0';
+    const stored = await chrome.storage.local
+      .get([STORAGE_KEYS.UPDATE_INFO])
+      .catch(() => ({} as Record<string, unknown>));
+    const cached = stored[STORAGE_KEYS.UPDATE_INFO] as UpdateInfo | undefined;
+
+    if (
+      !force &&
+      cached &&
+      cached.currentVersion === currentVersion &&
+      Date.now() - (cached.checkedAt ?? 0) < UPDATE_CHECK_INTERVAL_MS
+    ) {
+      return cached;
+    }
+
+    try {
+      const res = await fetchWithTimeout(
+        GITHUB_RELEASES_LATEST_API,
+        { headers: { Accept: 'application/vnd.github+json' } },
+        5000
+      );
+      if (!res.ok) return cached ?? null;
+      const data = (await res.json()) as {
+        tag_name?: string;
+        html_url?: string;
+      };
+      const rawTag = typeof data?.tag_name === 'string' ? data.tag_name : '';
+      const latestVersion = rawTag.trim().replace(/^v/i, '');
+      if (!latestVersion) return cached ?? null;
+
+      const info: UpdateInfo = {
+        latestVersion,
+        currentVersion,
+        url: sanitizeReleaseUrl(data.html_url),
+        checkedAt: Date.now(),
+      };
+      await chrome.storage.local
+        .set({ [STORAGE_KEYS.UPDATE_INFO]: info })
+        .catch(() => {});
+      return info;
+    } catch {
+      return cached ?? null;
+    }
+  })();
+
+  updateCheckInFlight = task;
+  try {
+    return await task;
+  } finally {
+    if (updateCheckInFlight === task) {
+      updateCheckInFlight = null;
+    }
+  }
+}
+
 let sessionSyncSeq = 0;
 
 async function syncYtmSessionAndBridge(options?: {
@@ -392,7 +460,11 @@ async function syncYtmSessionAndBridge(options?: {
 
   const ytmOpen = Boolean(options?.forceYtmOpen) || ytmTabs.length > 0;
   const stored = await chrome.storage.local
-    .get([STORAGE_KEYS.NOW_PLAYING, STORAGE_KEYS.ISLAND_ACTIVE])
+    .get([
+      STORAGE_KEYS.NOW_PLAYING,
+      STORAGE_KEYS.ISLAND_ACTIVE,
+      STORAGE_KEYS.UPDATE_INFO,
+    ])
     .catch(() => ({} as Record<string, unknown>));
   if (seq !== sessionSyncSeq) {
     return {
@@ -405,6 +477,17 @@ async function syncYtmSessionAndBridge(options?: {
 
   const prevActive = Boolean(stored[STORAGE_KEYS.ISLAND_ACTIVE]);
   const prevNp = stored[STORAGE_KEYS.NOW_PLAYING] as NowPlayingState | undefined;
+  const cachedUpdate = stored[STORAGE_KEYS.UPDATE_INFO] as UpdateInfo | undefined;
+  const currentVersion = chrome.runtime?.getManifest?.()?.version ?? '';
+  const mergedUpdate =
+    cachedUpdate && currentVersion
+      ? { ...cachedUpdate, currentVersion }
+      : cachedUpdate;
+  const pendingUpdate = hasPendingUpdate(mergedUpdate) ? mergedUpdate : null;
+  const updateBridgeFields = {
+    updateVersion: pendingUpdate?.latestVersion ?? '',
+    updateUrl: pendingUpdate?.url ?? '',
+  };
 
   if (!ytmOpen || options?.resetSession) {
     if (
@@ -421,6 +504,7 @@ async function syncYtmSessionAndBridge(options?: {
     }
     postNowPlayingToIsland({
       ...DEFAULT_NOW_PLAYING,
+      ...updateBridgeFields,
       ytmOpen,
       sessionActive: false,
     });
@@ -441,6 +525,7 @@ async function syncYtmSessionAndBridge(options?: {
   if (np && hasTrack) {
     postNowPlayingToIsland({
       ...np,
+      ...updateBridgeFields,
       ytmOpen: true,
       sessionActive,
     });
@@ -448,6 +533,7 @@ async function syncYtmSessionAndBridge(options?: {
   }
   postNowPlayingToIsland({
     ...DEFAULT_NOW_PLAYING,
+    ...updateBridgeFields,
     ytmOpen: true,
     sessionActive: false,
   });
@@ -459,6 +545,7 @@ export default defineBackground(() => {
   chrome.runtime.onInstalled.addListener((details) => {
     void injectIslandIntoAllOpenTabs();
     void syncYtmSessionAndBridge();
+    void checkForAppUpdate(false);
     if (details.reason === 'install') {
       try {
         const welcomeUrl = chrome.runtime.getURL('/welcome.html');
@@ -472,6 +559,7 @@ export default defineBackground(() => {
     void injectIslandIntoAllOpenTabs();
     // Always start a new browser session hidden until YTM actually starts playing
     void syncYtmSessionAndBridge({ resetSession: true });
+    void checkForAppUpdate(false);
   });
   chrome.tabs.onActivated.addListener(({ tabId }) => {
     void chrome.tabs
@@ -496,6 +584,7 @@ export default defineBackground(() => {
   });
   void injectIslandIntoAllOpenTabs();
   void syncYtmSessionAndBridge();
+  void checkForAppUpdate(false);
 
   // Sync MV3 declarativeNetRequest adblock ruleset & push initial nowPlaying to bridge
   chrome.storage.local.get([STORAGE_KEYS.SETTINGS], (res) => {
@@ -551,6 +640,25 @@ export default defineBackground(() => {
             forceYtmOpen: isYtmTabUrl(sender.tab?.url),
           });
           return false;
+        }
+
+        case 'CHECK_FOR_UPDATE': {
+          void checkForAppUpdate(Boolean(message.force))
+            .then((info) => {
+              try {
+                sendResponse(info);
+              } catch {
+                // Ignore if sender closed
+              }
+            })
+            .catch(() => {
+              try {
+                sendResponse(null);
+              } catch {
+                // Ignore
+              }
+            });
+          return true;
         }
 
         case 'CHECK_ISLAND_SESSION': {

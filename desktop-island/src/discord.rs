@@ -36,6 +36,10 @@ pub struct WebTrackMeta {
     pub session_active: Option<bool>,
     #[serde(default)]
     pub is_playing: bool,
+    #[serde(default)]
+    pub update_version: String,
+    #[serde(default)]
+    pub update_url: String,
 }
 
 fn app_dir() -> PathBuf {

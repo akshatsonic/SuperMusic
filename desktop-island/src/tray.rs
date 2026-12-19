@@ -1,5 +1,5 @@
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 
 use windows::core::PCWSTR;
@@ -29,6 +29,7 @@ const CMD_AUTO_HIDE: usize = 1002;
 const CMD_RECENTER: usize = 1003;
 const CMD_AUTOSTART: usize = 1004;
 const CMD_DISCORD_RPC: usize = 1006;
+const CMD_DOWNLOAD_UPDATE: usize = 1007;
 const CMD_QUIT: usize = 1005;
 
 #[derive(Debug, Clone, Copy)]
@@ -37,6 +38,7 @@ pub enum TrayAction {
     ToggleAutoHide,
     ToggleDiscordRpc,
     Recenter,
+    DownloadUpdate,
     Quit,
 }
 
@@ -45,6 +47,7 @@ struct TrayContext {
     auto_hide: Arc<AtomicBool>,
     visible: Arc<AtomicBool>,
     discord_rpc: Arc<AtomicBool>,
+    pending_update: Arc<Mutex<Option<(String, String)>>>,
 }
 
 static TRAY_CTX: OnceLock<TrayContext> = OnceLock::new();
@@ -179,6 +182,11 @@ unsafe extern "system" fn tray_wnd_proc(
                     let next = !autostart::is_enabled();
                     let _ = autostart::set_enabled(next);
                 }
+                CMD_DOWNLOAD_UPDATE => {
+                    if let Some(ctx) = TRAY_CTX.get() {
+                        (ctx.callback)(TrayAction::DownloadUpdate);
+                    }
+                }
                 CMD_QUIT => {
                     if let Some(ctx) = TRAY_CTX.get() {
                         (ctx.callback)(TrayAction::Quit);
@@ -252,6 +260,13 @@ unsafe fn show_context_menu(hwnd: HWND) {
         PCWSTR(lbl_autostart.as_ptr()),
     );
     let _ = AppendMenuW(hmenu, MF_SEPARATOR, 0, PCWSTR::null());
+    let pending_update = TRAY_CTX
+        .get()
+        .and_then(|c| c.pending_update.lock().ok().and_then(|g| g.clone()));
+    if let Some((ver, _url)) = pending_update {
+        let lbl_update = to_wide(&format!("Download Update v{}", ver));
+        let _ = AppendMenuW(hmenu, MF_STRING, CMD_DOWNLOAD_UPDATE, PCWSTR(lbl_update.as_ptr()));
+    }
     let _ = AppendMenuW(hmenu, MF_STRING, CMD_QUIT, PCWSTR(lbl_quit.as_ptr()));
 
     let mut pt = POINT::default();
@@ -273,6 +288,7 @@ pub fn spawn_tray<F>(
     visible: Arc<AtomicBool>,
     auto_hide: Arc<AtomicBool>,
     discord_rpc: Arc<AtomicBool>,
+    pending_update: Arc<Mutex<Option<(String, String)>>>,
     on_action: F,
 ) where
     F: Fn(TrayAction) + Send + Sync + 'static,
@@ -282,6 +298,7 @@ pub fn spawn_tray<F>(
         auto_hide,
         visible,
         discord_rpc,
+        pending_update,
     });
 
     thread::spawn(|| unsafe {

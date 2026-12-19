@@ -44,6 +44,66 @@ const COMPACT_H: f64 = 56.0;
 const COMPACT_HUD_H: f64 = 92.0;
 const EXPANDED_W: f64 = 408.0;
 const EXPANDED_H: f64 = 178.0;
+const APP_VERSION: &str = "2.3.0";
+const RELEASES_FALLBACK_URL: &str = "https://github.com/madireis/SuperMusic/releases/latest";
+
+fn parse_semver(raw: &str) -> Vec<u32> {
+    let trimmed = raw
+        .trim()
+        .trim_start_matches(['v', 'V'])
+        .split(['-', '+'])
+        .next()
+        .unwrap_or("")
+        .trim();
+    if trimmed.is_empty() {
+        return vec![0];
+    }
+    trimmed
+        .split('.')
+        .map(|s| s.parse::<u32>().unwrap_or(0))
+        .collect()
+}
+
+fn is_newer_version(remote: &str, current: &str) -> bool {
+    let r = parse_semver(remote);
+    let c = parse_semver(current);
+    let len = r.len().max(c.len());
+    for i in 0..len {
+        let rv = *r.get(i).unwrap_or(&0);
+        let cv = *c.get(i).unwrap_or(&0);
+        if rv > cv {
+            return true;
+        }
+        if rv < cv {
+            return false;
+        }
+    }
+    false
+}
+
+fn sanitize_release_url(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.starts_with("https://github.com/madireis/SuperMusic/releases") {
+        trimmed.to_string()
+    } else {
+        RELEASES_FALLBACK_URL.to_string()
+    }
+}
+
+fn open_external_url(url: &str) {
+    let safe = sanitize_release_url(url);
+    let wide: Vec<u16> = safe.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe {
+        let _ = ShellExecuteW(
+            None,
+            w!("open"),
+            PCWSTR(wide.as_ptr()),
+            None,
+            None,
+            SW_SHOWNORMAL,
+        );
+    }
+}
 
 const FONT_LATIN_BYTES: &[u8] = include_bytes!("../../public/fonts/plus-jakarta-sans.woff2");
 const FONT_LATIN_EXT_BYTES: &[u8] = include_bytes!("../../public/fonts/plus-jakarta-sans-latin-ext.woff2");
@@ -509,6 +569,7 @@ fn main() {
     let visible_flag = Arc::new(AtomicBool::new(false));
     let auto_hide_flag = Arc::new(AtomicBool::new(true));
     let discord_flag = Arc::new(AtomicBool::new(true));
+    let pending_update: Arc<Mutex<Option<(String, String)>>> = Arc::new(Mutex::new(None));
     let web_meta = Arc::new(Mutex::new(None));
     spawn_web_meta_bridge(Arc::clone(&web_meta), proxy_meta);
     let discord_tx = discord::spawn_discord_worker(Arc::clone(&discord_flag), Arc::clone(&web_meta));
@@ -535,6 +596,7 @@ fn main() {
         Arc::clone(&visible_flag),
         Arc::clone(&auto_hide_flag),
         Arc::clone(&discord_flag),
+        Arc::clone(&pending_update),
         move |action| {
             let _ = proxy_tray.send_event(UserEvent::Tray(action));
         },
@@ -583,6 +645,17 @@ fn main() {
 
             Event::UserEvent(UserEvent::WebMetaUpdated) => {
                 let meta_opt = web_meta.lock().ok().and_then(|g| g.clone());
+                if let Some(ref meta) = meta_opt {
+                    let clean_ver = meta.update_version.trim().trim_start_matches(['v', 'V']);
+                    let next_update = if !clean_ver.is_empty() && is_newer_version(clean_ver, APP_VERSION) {
+                        Some((clean_ver.to_string(), sanitize_release_url(&meta.update_url)))
+                    } else {
+                        None
+                    };
+                    if let Ok(mut u) = pending_update.lock() {
+                        *u = next_update;
+                    }
+                }
                 let explicit_closed = meta_opt
                     .as_ref()
                     .map(|m| m.ytm_open == Some(false) || m.session_active == Some(false))
@@ -739,6 +812,14 @@ fn main() {
                     visible_flag.store(true, Ordering::Relaxed);
                     let (w, h) = current_size(is_expanded, hud_open);
                     snap_window_top_center(hwnd, w, h, window.scale_factor());
+                }
+                TrayAction::DownloadUpdate => {
+                    let url = pending_update
+                        .lock()
+                        .ok()
+                        .and_then(|g| g.as_ref().map(|(_, u)| u.clone()))
+                        .unwrap_or_else(|| RELEASES_FALLBACK_URL.to_string());
+                    open_external_url(&url);
                 }
                 TrayAction::Quit => {
                     *control_flow = ControlFlow::Exit;

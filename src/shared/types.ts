@@ -387,7 +387,15 @@ export type RuntimeMessage =
       browseId?: string | null;
     }
   | { type: 'PLAYER_COMMAND'; command: PlayerCommand; value?: number }
+  | { type: 'CHECK_FOR_UPDATE'; force?: boolean }
   | { type: 'RESET_SETTINGS' };
+
+export interface UpdateInfo {
+  latestVersion: string;
+  currentVersion: string;
+  url: string;
+  checkedAt: number;
+}
 
 export type FetchImageResponse =
   | { ok: true; dataUrl: string }
