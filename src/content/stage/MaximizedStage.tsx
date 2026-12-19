@@ -668,6 +668,31 @@ export function MaximizedStage() {
     let lastUiTime = -1;
     let lastUiDur = -1;
     let lastUiVol = -1;
+    let cachedWordIdx = -1;
+    let cachedWordEl: HTMLElement | null = null;
+    let cachedWords: Array<{
+      el: HTMLElement;
+      begin: number;
+      dur: number;
+      lastPct: string;
+      lastActive: boolean;
+    }> = [];
+
+    const clearCachedWords = () => {
+      for (const item of cachedWords) {
+        if (item.lastPct) {
+          item.el.style.removeProperty('--sm-word-p');
+          item.lastPct = '';
+        }
+        if (item.lastActive) {
+          item.el.removeAttribute('data-word-active');
+          item.lastActive = false;
+        }
+      }
+      cachedWords = [];
+      cachedWordEl = null;
+      cachedWordIdx = -1;
+    };
 
     const pushUiClock = (t: number, dur: number, vol: number, force: boolean) => {
       const nowMs = performance.now();
@@ -831,40 +856,56 @@ export function MaximizedStage() {
               : -1;
 
           if (nextIdx !== activeIndexRef.current) {
-            const prevEl = lineRefsMap.current.get(activeIndexRef.current);
-            if (prevEl) {
-              prevEl.querySelectorAll<HTMLElement>('.sm-lyric-word').forEach((w) => {
-                w.style.removeProperty('--sm-word-p');
-                w.removeAttribute('data-word-active');
-              });
-            }
+            clearCachedWords();
             activeIndexRef.current = nextIdx;
             setActiveIndex(nextIdx);
           }
 
-          if (nextIdx >= 0) {
-            const activeEl = lineRefsMap.current.get(nextIdx);
-            const wordEls = activeEl?.querySelectorAll<HTMLElement>('.sm-lyric-word');
-            if (wordEls && wordEls.length > 0) {
-              wordEls.forEach((w) => {
-                const begin = Number(w.dataset.begin);
-                const end = Number(w.dataset.end);
-                if (!Number.isFinite(begin)) return;
-                const dur = Number.isFinite(end) ? end - begin : 0;
-                const p =
-                  dur <= 0.01
-                    ? lyricTime >= begin
-                      ? 1
-                      : 0
-                    : Math.max(0, Math.min(1, (lyricTime - begin) / dur));
-                w.style.setProperty('--sm-word-p', `${(p * 100).toFixed(1)}%`);
-                if (p > 0.001 && p < 0.999) {
-                  w.setAttribute('data-word-active', '1');
-                } else {
-                  w.removeAttribute('data-word-active');
-                }
-              });
+          if (nextIdx >= 0 && curLyrics?.lines[nextIdx]?.words?.length) {
+            const activeEl = lineRefsMap.current.get(nextIdx) ?? null;
+            if (activeEl && (nextIdx !== cachedWordIdx || activeEl !== cachedWordEl)) {
+              cachedWordIdx = nextIdx;
+              cachedWordEl = activeEl;
+              cachedWords = Array.from(
+                activeEl.querySelectorAll<HTMLElement>('.sm-lyric-word')
+              )
+                .map((el) => {
+                  const begin = Number(el.dataset.begin);
+                  const end = Number(el.dataset.end);
+                  return {
+                    el,
+                    begin,
+                    dur: Number.isFinite(end) ? end - begin : 0,
+                    lastPct: '',
+                    lastActive: false,
+                  };
+                })
+                .filter((item) => Number.isFinite(item.begin));
             }
+            for (const item of cachedWords) {
+              const p =
+                item.dur <= 0.01
+                  ? lyricTime >= item.begin
+                    ? 1
+                    : 0
+                  : Math.max(0, Math.min(1, (lyricTime - item.begin) / item.dur));
+              const nextPct = `${(p * 100).toFixed(1)}%`;
+              if (nextPct !== item.lastPct) {
+                item.lastPct = nextPct;
+                item.el.style.setProperty('--sm-word-p', nextPct);
+              }
+              const isWordActive = p > 0.001 && p < 0.999;
+              if (isWordActive !== item.lastActive) {
+                item.lastActive = isWordActive;
+                if (isWordActive) {
+                  item.el.setAttribute('data-word-active', '1');
+                } else {
+                  item.el.removeAttribute('data-word-active');
+                }
+              }
+            }
+          } else if (cachedWords.length > 0) {
+            clearCachedWords();
           }
 
           pushUiClock(effectiveTime, rawDur, vol, false);

@@ -43,6 +43,20 @@ export function StageVisualizer() {
     let freqData = new Uint8Array(new ArrayBuffer(1024));
     const timeData = new Uint8Array(new ArrayBuffer(2048));
     const peaks = new Float32Array(64);
+    let boxW = canvas.clientWidth || 440;
+    let boxH = canvas.clientHeight || 440;
+
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver((entries) => {
+            const entry = entries[0];
+            if (entry) {
+              boxW = entry.contentRect.width || canvas.clientWidth || boxW;
+              boxH = entry.contentRect.height || canvas.clientHeight || boxH;
+            }
+          })
+        : null;
+    resizeObserver?.observe(canvas);
 
     const draw = (nowMs: number) => {
       const dtSec = Math.max(0.004, Math.min(0.08, (nowMs - lastTs) / 1000));
@@ -53,10 +67,9 @@ export function StageVisualizer() {
         return;
       }
 
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const rect = canvas.getBoundingClientRect();
-      const targetW = Math.max(1, Math.floor(rect.width * dpr));
-      const targetH = Math.max(1, Math.floor(rect.height * dpr));
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const targetW = Math.max(1, Math.floor(boxW * dpr));
+      const targetH = Math.max(1, Math.floor(boxH * dpr));
 
       if (canvas.width !== targetW || canvas.height !== targetH) {
         canvas.width = targetW;
@@ -64,9 +77,9 @@ export function StageVisualizer() {
       }
 
       const ctx = canvas.getContext('2d');
-      if (ctx && rect.width > 0 && rect.height > 0) {
+      if (ctx && boxW > 0 && boxH > 0) {
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.clearRect(0, 0, rect.width, rect.height);
+        ctx.clearRect(0, 0, boxW, boxH);
 
         const bins = audioEngine.getFrequencyBinCount();
         if (freqData.length !== bins) {
@@ -94,8 +107,8 @@ export function StageVisualizer() {
 
           const rc = {
             ctx,
-            width: rect.width,
-            height: rect.height,
+            width: boxW,
+            height: boxH,
             freqData,
             timeData,
             palette,
@@ -126,7 +139,10 @@ export function StageVisualizer() {
     };
 
     rafId = window.requestAnimationFrame(draw);
-    return () => window.cancelAnimationFrame(rafId);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      resizeObserver?.disconnect();
+    };
   }, [audioEngine, stageOpen, vizSettings.enabled, vizSettings.active, showInStage]);
 
   if (!vizSettings.enabled || !showInStage) return null;

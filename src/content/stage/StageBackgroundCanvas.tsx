@@ -69,6 +69,20 @@ export function StageBackgroundCanvas({
     let freqData = new Uint8Array(new ArrayBuffer(512));
     let timeData = new Uint8Array(new ArrayBuffer(1024));
     let lastCssSlowSyncMs = 0;
+    let rawW = canvas.clientWidth || window.innerWidth || 1280;
+    let rawH = canvas.clientHeight || window.innerHeight || 720;
+
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver((entries) => {
+            const entry = entries[0];
+            if (entry) {
+              rawW = entry.contentRect.width || window.innerWidth || rawW;
+              rawH = entry.contentRect.height || window.innerHeight || rawH;
+            }
+          })
+        : null;
+    resizeObserver?.observe(canvas);
 
     const shockwaves: ShockwaveRing[] = [];
     const embers: EmberParticle[] = Array.from({ length: 42 }, () => ({
@@ -90,9 +104,6 @@ export function StageBackgroundCanvas({
       }
 
       // Ambient background effects look identical upscaled from <= 960x540 and cut GPU fill cost ~85%
-      const rect = canvas.getBoundingClientRect();
-      const rawW = rect.width || window.innerWidth || 1280;
-      const rawH = rect.height || window.innerHeight || 720;
       const renderScale = Math.min(0.6, 960 / Math.max(1, rawW));
       const targetW = Math.max(1, Math.floor(rawW * renderScale));
       const targetH = Math.max(1, Math.floor(rawH * renderScale));
@@ -167,8 +178,8 @@ export function StageBackgroundCanvas({
       ) {
         lastShockwaveMs = nowMs;
         tiltSign = -tiltSign;
-        const W = rect.width || window.innerWidth;
-        const H = rect.height || window.innerHeight;
+        const W = rawW;
+        const H = rawH;
         shockwaves.push({
           radius: Math.min(W, H) * 0.16,
           maxRadius: Math.max(W, H) * 0.65,
@@ -456,7 +467,10 @@ export function StageBackgroundCanvas({
     };
 
     rafId = window.requestAnimationFrame(draw);
-    return () => window.cancelAnimationFrame(rafId);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      resizeObserver?.disconnect();
+    };
   }, [
     audioEngine,
     stageOpen,

@@ -28,6 +28,9 @@ export class VisualizerCanvas {
   private currentVizPalette: VisualizerPalette | null = null;
   private unsubStore: (() => void) | null = null;
   private onVisibilityChange: (() => void) | null = null;
+  private resizeObserver: ResizeObserver | null = null;
+  private boxW = 0;
+  private boxH = 0;
   private pollId: number | null = null;
 
   constructor(private readonly audioEngine: AudioEngine) {}
@@ -38,7 +41,8 @@ export class VisualizerCanvas {
     this.unsubStore = useSuperMusicStore.subscribe((state, prevState) => {
       if (
         state.settings.visualizer !== prevState.settings.visualizer ||
-        state.playerUiState !== prevState.playerUiState
+        state.playerUiState !== prevState.playerUiState ||
+        state.stageOpen !== prevState.stageOpen
       ) {
         this.syncLoop();
       }
@@ -56,6 +60,8 @@ export class VisualizerCanvas {
 
   destroy(): void {
     this.stopLoop();
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
     this.unsubStore?.();
     if (this.onVisibilityChange) {
       document.removeEventListener('visibilitychange', this.onVisibilityChange);
@@ -68,10 +74,10 @@ export class VisualizerCanvas {
   }
 
   private shouldRender(): boolean {
-    const { settings, playerUiState } = useSuperMusicStore.getState();
+    const { settings, playerUiState, stageOpen } = useSuperMusicStore.getState();
     const visibleState =
       playerUiState === 'PLAYER_PAGE_OPEN' || playerUiState === 'FULLSCREEN';
-    return settings.visualizer.enabled && visibleState && !document.hidden;
+    return !stageOpen && settings.visualizer.enabled && visibleState && !document.hidden;
   }
 
   private syncLoop(): void {
@@ -121,6 +127,19 @@ export class VisualizerCanvas {
         player.appendChild(canvas);
         this.canvas = canvas;
       }
+      this.boxW = this.canvas.clientWidth || player.clientWidth || 320;
+      this.boxH = this.canvas.clientHeight || player.clientHeight || 320;
+      if (typeof ResizeObserver !== 'undefined') {
+        this.resizeObserver?.disconnect();
+        this.resizeObserver = new ResizeObserver((entries) => {
+          const entry = entries[0];
+          if (entry) {
+            this.boxW = entry.contentRect.width || this.boxW;
+            this.boxH = entry.contentRect.height || this.boxH;
+          }
+        });
+        this.resizeObserver.observe(this.canvas);
+      }
     }
   }
 
@@ -133,10 +152,11 @@ export class VisualizerCanvas {
       return;
     }
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const rect = this.canvas.getBoundingClientRect();
-    const targetW = Math.max(1, Math.floor(rect.width * dpr));
-    const targetH = Math.max(1, Math.floor(rect.height * dpr));
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const w = this.boxW || this.canvas.clientWidth;
+    const h = this.boxH || this.canvas.clientHeight;
+    const targetW = Math.max(1, Math.floor(w * dpr));
+    const targetH = Math.max(1, Math.floor(h * dpr));
 
     if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
       this.canvas.width = targetW;
@@ -144,9 +164,9 @@ export class VisualizerCanvas {
     }
 
     const ctx = this.canvas.getContext('2d');
-    if (ctx && rect.width > 0 && rect.height > 0) {
+    if (ctx && w > 0 && h > 0) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, rect.width, rect.height);
+      ctx.clearRect(0, 0, w, h);
 
       const binCount = this.audioEngine.getFrequencyBinCount();
       if (this.freqData.length !== binCount) {
@@ -174,8 +194,8 @@ export class VisualizerCanvas {
 
         const rc = {
           ctx,
-          width: rect.width,
-          height: rect.height,
+          width: w,
+          height: h,
           freqData: this.freqData,
           timeData: this.timeData,
           palette,

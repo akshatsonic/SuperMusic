@@ -4,7 +4,7 @@ import type { ExtractedPalette, SuperMusicSettings } from '../../shared/types';
 const BACKDROP_ID = 'sm-ambient-backdrop';
 const CANVAS_W = 240;
 const CANVAS_H = 135;
-const FRAME_INTERVAL_MS = 41; // Smooth ~24fps cuts GPU & backdrop-filter compositor load by ~75%
+const FRAME_INTERVAL_MS = 55; // Smooth ~18fps cuts GPU & backdrop-filter compositor load by ~70%
 
 interface LerpColors {
   domH: number;
