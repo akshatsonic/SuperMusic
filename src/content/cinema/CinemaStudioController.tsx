@@ -891,7 +891,12 @@ function CinemaMediaOverlay() {
     palette.vibrant.h
   );
 
-  const selectView = (next: 'cover' | 'video') => {
+  const stopPlayerEvent = (e: React.SyntheticEvent) => {
+    e.stopPropagation();
+  };
+
+  const selectView = (next: 'cover' | 'video', e: React.MouseEvent) => {
+    e.stopPropagation();
     updatePolish({ cinemaMediaView: next });
     syncNativeAvMode(next);
   };
@@ -913,6 +918,9 @@ function CinemaMediaOverlay() {
           className={`sm-cm-cover-stage ${
             artistCollapsed ? 'sm-cm-cover-stage--expanded' : ''
           }`}
+          onClick={stopPlayerEvent}
+          onMouseDown={stopPlayerEvent}
+          onPointerDown={stopPlayerEvent}
         >
           {cover && (
             <img
@@ -952,7 +960,12 @@ function CinemaMediaOverlay() {
       <button
         type="button"
         className="sm-cm-back-btn"
-        onClick={() => updatePolish({ cinemaMode: false })}
+        onMouseDown={stopPlayerEvent}
+        onPointerDown={stopPlayerEvent}
+        onClick={(e) => {
+          e.stopPropagation();
+          updatePolish({ cinemaMode: false });
+        }}
         title="Exit Cinema Mode (Esc)"
         aria-label="Back to YouTube Music"
       >
@@ -960,13 +973,22 @@ function CinemaMediaOverlay() {
         <span>Back</span>
       </button>
 
-      <div className="sm-cm-switcher" role="group" aria-label="Cinema media view">
+      <div
+        className="sm-cm-switcher"
+        role="group"
+        aria-label="Cinema media view"
+        onClick={stopPlayerEvent}
+        onMouseDown={stopPlayerEvent}
+        onPointerDown={stopPlayerEvent}
+      >
         <button
           type="button"
           className={`sm-cm-switch-btn ${
             mediaView === 'cover' ? 'sm-cm-switch-btn--active' : ''
           }`}
-          onClick={() => selectView('cover')}
+          onMouseDown={stopPlayerEvent}
+          onPointerDown={stopPlayerEvent}
+          onClick={(e) => selectView('cover', e)}
         >
           <Music2 size={12} />
           <span>Cover</span>
@@ -976,7 +998,9 @@ function CinemaMediaOverlay() {
           className={`sm-cm-switch-btn ${
             mediaView === 'video' ? 'sm-cm-switch-btn--active' : ''
           }`}
-          onClick={() => selectView('video')}
+          onMouseDown={stopPlayerEvent}
+          onPointerDown={stopPlayerEvent}
+          onClick={(e) => selectView('video', e)}
         >
           <Film size={12} />
           <span>Video</span>
@@ -1796,6 +1820,17 @@ export class CinemaStudioController {
         state.playerUiState !== prevState.playerUiState
       ) {
         this.syncMount();
+      } else if (
+        state.settings.polish.cinemaMediaView !==
+        prevState.settings.polish.cinemaMediaView
+      ) {
+        if (
+          state.settings.polish.cinemaMode &&
+          state.playerUiState === 'PLAYER_PAGE_OPEN' &&
+          state.settings.polish.cinemaMediaView === 'video'
+        ) {
+          syncNativeAvMode('video');
+        }
       } else if (
         state.settings.polish.cinemaArtistCollapsed !==
         prevState.settings.polish.cinemaArtistCollapsed

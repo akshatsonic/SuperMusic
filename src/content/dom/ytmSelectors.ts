@@ -165,6 +165,8 @@ export function isAudioOnlyMode(): boolean {
   return false;
 }
 
+let avResumeTimerId: number | null = null;
+
 export function syncNativeAvMode(mode: 'video' | 'cover'): void {
   // Cover mode renders our instant Hi-Res Cover Stage over the player without
   // reloading YouTube Music's media stream, so switching Video -> Cover never pauses audio.
@@ -176,30 +178,85 @@ export function syncNativeAvMode(mode: 'video' | 'cover'): void {
   if (current === 'OMV_PREFERRED') return;
 
   const btn = toggle.querySelector<HTMLElement>('.video-button');
-  if (!btn || btn.hasAttribute('disabled')) return;
+  if (
+    !btn ||
+    btn.hasAttribute('disabled') ||
+    btn.getAttribute('aria-disabled') === 'true'
+  ) {
+    return;
+  }
 
   const video = getVideoElement();
-  const wasPlaying = Boolean(video && !video.paused && !video.ended);
+  const playBtn =
+    document.getElementById('play-pause-button') ??
+    document.querySelector<HTMLElement>(
+      'ytmusic-player-bar #play-pause-button'
+    );
+  const playerBar = document.querySelector('ytmusic-player-bar');
+  const wasPlaying = Boolean(
+    (video && !video.paused && !video.ended) ||
+      playerBar?.hasAttribute('playing') ||
+      playBtn?.getAttribute('aria-label')?.toLowerCase().includes('pause')
+  );
 
   // Signal AudioEngine that this emptied event is an AV stream switch, not a song change
   document.documentElement.dataset.smAvSwitchingUntil = String(
-    Date.now() + 2000
+    Date.now() + 3500
   );
+
+  if (avResumeTimerId !== null) {
+    window.clearInterval(avResumeTimerId);
+    avResumeTimerId = null;
+  }
 
   btn.click();
 
   if (wasPlaying) {
-    const resumePlayback = () => {
+    const startedAt = Date.now();
+    let seenReload = false;
+    let userPaused = false;
+
+    const onUserPauseClick = (ev: Event) => {
+      if (ev.isTrusted) userPaused = true;
+    };
+    const pBtn =
+      document.getElementById('play-pause-button') ??
+      document.querySelector<HTMLElement>(
+        'ytmusic-player-bar #play-pause-button'
+      );
+    pBtn?.addEventListener('click', onUserPauseClick, { once: true });
+
+    const cleanup = () => {
+      if (avResumeTimerId !== null) {
+        window.clearInterval(avResumeTimerId);
+        avResumeTimerId = null;
+      }
+      pBtn?.removeEventListener('click', onUserPauseClick);
+    };
+
+    const tryResume = () => {
+      const elapsed = Date.now() - startedAt;
+      if (userPaused || elapsed > 3600) {
+        cleanup();
+        return;
+      }
+      if (elapsed < 180) return;
       const v = getVideoElement();
-      if (v && v.paused && !v.ended) {
+      if (!v) return;
+      if (v.paused || v.readyState < 2) {
+        seenReload = true;
+      }
+      if (v.paused && !v.ended && v.readyState >= 2) {
         void v.play().catch(() => {});
+      } else if (seenReload && !v.paused && v.readyState >= 2 && elapsed > 700) {
+        cleanup();
       }
     };
+
     const vNow = getVideoElement();
-    vNow?.addEventListener('loadeddata', resumePlayback, { once: true });
-    vNow?.addEventListener('canplay', resumePlayback, { once: true });
-    window.setTimeout(resumePlayback, 280);
-    window.setTimeout(resumePlayback, 750);
+    vNow?.addEventListener('loadeddata', tryResume, { once: true });
+    vNow?.addEventListener('canplay', tryResume, { once: true });
+    avResumeTimerId = window.setInterval(tryResume, 200);
   }
 }
 

@@ -1,3 +1,4 @@
+import { syncNativeAvMode } from '../content/dom/ytmSelectors';
 import { useSuperMusicStore } from '../shared/store';
 import { SettingRow, SliderField, ToggleSwitch } from './UiPrimitives';
 
@@ -46,7 +47,10 @@ export function PolishControls() {
                     <button
                       key={mode}
                       type="button"
-                      onClick={() => updatePolish({ cinemaMediaView: mode })}
+                      onClick={() => {
+                        updatePolish({ cinemaMediaView: mode });
+                        syncNativeAvMode(mode);
+                      }}
                       className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize transition ${
                         polish.cinemaMediaView === mode
                           ? 'bg-violet-500 text-white'
