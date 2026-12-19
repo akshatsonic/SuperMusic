@@ -8,7 +8,13 @@ import {
   type PlaylistTrackDescriptor,
 } from '../../lib/playlist/playlistUtils';
 import { UI_FONT_FAMILY } from '../../lib/fonts/fontLoader';
+import { safeCall } from '../../shared/safeRun';
 import { useSuperMusicStore } from '../../shared/store';
+import {
+  YTM_SELECTORS,
+  getQueueContainer,
+  getVisiblePlaylistShelf,
+} from './ytmSelectors';
 
 interface TrackRowEntry extends PlaylistTrackDescriptor {
   el: HTMLElement;
@@ -325,60 +331,54 @@ export class PlaylistEnhancer {
   }
 
   private findVisiblePlaylistShelf(): HTMLElement | null {
-    const candidates = Array.from(
-      document.querySelectorAll<HTMLElement>(
-        'ytmusic-playlist-shelf-renderer, ytmusic-two-column-browse-results-renderer ytmusic-shelf-renderer'
-      )
-    );
-    for (const el of candidates) {
-      if (el.offsetParent === null) continue;
-      if (el.querySelector('ytmusic-responsive-list-item-renderer')) {
-        return el;
-      }
-    }
-    return null;
+    return getVisiblePlaylistShelf();
   }
 
   private sync(): void {
-    const enabled = useSuperMusicStore.getState().settings.polish.playlistTools;
-    if (!enabled) {
-      this.teardownToolbar();
-      this.teardownQueueToolbar();
-      return;
-    }
-
-    const shelf = this.findVisiblePlaylistShelf();
-    if (!shelf) {
-      if (this.toolbarHost) this.teardownToolbar();
-    } else {
-      const contents =
-        shelf.querySelector<HTMLElement>('#contents') ??
-        shelf.querySelector<HTMLElement>('#contents.ytmusic-playlist-shelf-renderer') ??
-        shelf;
-      if (this.activeShelf !== shelf || !shelf.querySelector(`.${TOOLBAR_CLASS}`)) {
+    safeCall('PlaylistEnhancer', 'sync', () => {
+      const enabled = useSuperMusicStore.getState().settings.polish.playlistTools;
+      if (!enabled) {
         this.teardownToolbar();
-        this.mountToolbar(shelf, contents);
-      }
-      this.applyToRows(contents);
-    }
-
-    const queueEl = document.querySelector<HTMLElement>(
-      '#queue ytmusic-player-queue, ytmusic-player-queue'
-    );
-    if (!queueEl || queueEl.offsetParent === null) {
-      if (this.queueToolbarHost) this.teardownQueueToolbar();
-    } else {
-      const queueContents =
-        queueEl.querySelector<HTMLElement>('#contents') ?? queueEl;
-      if (
-        this.activeQueueEl !== queueEl ||
-        !queueEl.querySelector(`.${QUEUE_TOOLBAR_CLASS}`)
-      ) {
         this.teardownQueueToolbar();
-        this.mountQueueToolbar(queueEl, queueContents);
+        return;
       }
-      this.applyToQueueRows(queueContents);
-    }
+
+      const shelf = this.findVisiblePlaylistShelf();
+      if (!shelf) {
+        if (this.toolbarHost) this.teardownToolbar();
+      } else {
+        const contents =
+          shelf.querySelector<HTMLElement>('#contents') ??
+          shelf.querySelector<HTMLElement>(
+            '#contents.ytmusic-playlist-shelf-renderer'
+          ) ??
+          shelf;
+        if (
+          this.activeShelf !== shelf ||
+          !shelf.querySelector(`.${TOOLBAR_CLASS}`)
+        ) {
+          this.teardownToolbar();
+          this.mountToolbar(shelf, contents);
+        }
+        this.applyToRows(contents);
+      }
+
+      const queueEl = getQueueContainer();
+      if (!queueEl || queueEl.offsetParent === null) {
+        if (this.queueToolbarHost) this.teardownQueueToolbar();
+      } else {
+        const queueContents =
+          queueEl.querySelector<HTMLElement>('#contents') ?? queueEl;
+        if (
+          this.activeQueueEl !== queueEl ||
+          !queueEl.querySelector(`.${QUEUE_TOOLBAR_CLASS}`)
+        ) {
+          this.teardownQueueToolbar();
+          this.mountQueueToolbar(queueEl, queueContents);
+        }
+        this.applyToQueueRows(queueContents);
+      }
+    });
   }
 
   private insertAbove(container: HTMLElement, host: HTMLElement, contents: HTMLElement): void {

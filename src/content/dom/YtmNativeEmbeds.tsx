@@ -16,7 +16,9 @@ import {
 } from '../../lib/fonts/fontLoader';
 import { getShortcutHint } from '../../shared/keybinds';
 import { supportsDocumentPip } from '../../shared/platform';
+import { safeCall } from '../../shared/safeRun';
 import { useSuperMusicStore } from '../../shared/store';
+import { YTM_SELECTORS, isGuideCollapsed } from './ytmSelectors';
 
 const NAV_EMBED_ID = 'sm-nav-embed';
 const PLAYERBAR_EMBED_ID = 'sm-playerbar-embed';
@@ -232,9 +234,7 @@ function PlayerBarControls() {
     const uiState = useSuperMusicStore.getState().playerUiState;
     if (next && (uiState === 'PLAYER_BAR_ONLY' || uiState === 'MINIPLAYER')) {
       document
-        .querySelector<HTMLElement>(
-          'ytmusic-player-bar .toggle-player-page-button'
-        )
+        .querySelector<HTMLElement>(YTM_SELECTORS.togglePlayerPageButton)
         ?.click();
     }
   };
@@ -369,19 +369,18 @@ export class YtmNativeEmbeds {
 
   private mountAll(): void {
     if (this.destroyed) return;
-    this.ensureNavEmbed();
-    this.ensurePlayerBarEmbed();
-    this.ensureGuideStatsEmbed();
+    safeCall('NativeEmbeds', 'nav', () => this.ensureNavEmbed());
+    safeCall('NativeEmbeds', 'playerBar', () => this.ensurePlayerBarEmbed());
+    safeCall('NativeEmbeds', 'guideStats', () => this.ensureGuideStatsEmbed());
   }
 
   private isMiniGuide(): boolean {
-    const layout = document.querySelector('ytmusic-app-layout');
-    return Boolean(layout?.hasAttribute('is-guide-collapsed'));
+    return isGuideCollapsed();
   }
 
   private ensureGuideStatsEmbed(): void {
     const items = document.querySelector<HTMLElement>(
-      'ytmusic-guide-renderer ytmusic-guide-section-renderer:first-child #items'
+      YTM_SELECTORS.guideFirstSectionItems
     );
     if (!items) return;
 
@@ -425,7 +424,7 @@ export class YtmNativeEmbeds {
     if (this.navHost?.isConnected) return;
 
     const navRight = document.querySelector<HTMLElement>(
-      'ytmusic-nav-bar .right-content'
+      YTM_SELECTORS.navRightContent
     );
     if (!navRight) return;
 
@@ -455,14 +454,11 @@ export class YtmNativeEmbeds {
   private ensurePlayerBarEmbed(): void {
     if (this.barHost?.isConnected) return;
 
-    const rightControls =
-      document.querySelector<HTMLElement>(
-        'ytmusic-player-bar .right-controls-buttons'
-      ) ??
-      document.querySelector<HTMLElement>(
-        'ytmusic-player-bar .middle-controls-buttons'
-      ) ??
-      document.querySelector<HTMLElement>('.ytMusicMiniPlayerRightSection');
+    let rightControls: HTMLElement | null = null;
+    for (const sel of YTM_SELECTORS.playerBarRightControls) {
+      rightControls = document.querySelector<HTMLElement>(sel);
+      if (rightControls) break;
+    }
 
     if (!rightControls) return;
 

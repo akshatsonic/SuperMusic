@@ -23,8 +23,10 @@ import {
   ensureShadowPlusJakartaCss,
   UI_FONT_FAMILY,
 } from '../../lib/fonts/fontLoader';
+import { safeCall } from '../../shared/safeRun';
 import { sendRuntimeMessage, useSuperMusicStore } from '../../shared/store';
 import {
+  YTM_SELECTORS,
   getVideoElement,
   getVideoIdFromPage,
   syncNativeAvMode,
@@ -1878,64 +1880,66 @@ export class CinemaStudioController {
   }
 
   private syncMount(): void {
-    const state = useSuperMusicStore.getState();
-    const active =
-      state.settings.polish.cinemaMode &&
-      state.playerUiState === 'PLAYER_PAGE_OPEN';
+    safeCall('CinemaStudio', 'syncMount', () => {
+      const state = useSuperMusicStore.getState();
+      const active =
+        state.settings.polish.cinemaMode &&
+        state.playerUiState === 'PLAYER_PAGE_OPEN';
 
-    if (!active) {
-      this.unmountAll();
-      return;
-    }
+      if (!active) {
+        this.unmountAll();
+        return;
+      }
 
-    const fontCss = ensureShadowPlusJakartaCss(document);
+      const fontCss = ensureShadowPlusJakartaCss(document);
 
-    const playerBox = document.querySelector<HTMLElement>(
-      '#player.ytmusic-player-page'
-    );
-    if (playerBox && (!this.mediaHost || !this.mediaHost.isConnected)) {
-      document.getElementById(MEDIA_HOST_ID)?.remove();
-      const host = document.createElement('div');
-      host.id = MEDIA_HOST_ID;
-      host.style.cssText =
-        'position:absolute;inset:0;z-index:25;pointer-events:none;border-radius:24px;overflow:hidden;';
-      const shadow = host.attachShadow({ mode: 'open' });
-      const style = document.createElement('style');
-      style.textContent = `${fontCss}\n${CINEMA_MEDIA_CSS}`;
-      shadow.appendChild(style);
-      const mount = document.createElement('div');
-      mount.style.cssText = 'position:absolute;inset:0;';
-      shadow.appendChild(mount);
-      playerBox.appendChild(host);
-      this.mediaHost = host;
-      this.mediaRoot = createRoot(mount);
-      this.mediaRoot.render(<CinemaMediaOverlay />);
-    }
+      const playerBox = document.querySelector<HTMLElement>(
+        YTM_SELECTORS.cinemaPlayerBox
+      );
+      if (playerBox && (!this.mediaHost || !this.mediaHost.isConnected)) {
+        document.getElementById(MEDIA_HOST_ID)?.remove();
+        const host = document.createElement('div');
+        host.id = MEDIA_HOST_ID;
+        host.style.cssText =
+          'position:absolute;inset:0;z-index:25;pointer-events:none;border-radius:24px;overflow:hidden;';
+        const shadow = host.attachShadow({ mode: 'open' });
+        const style = document.createElement('style');
+        style.textContent = `${fontCss}\n${CINEMA_MEDIA_CSS}`;
+        shadow.appendChild(style);
+        const mount = document.createElement('div');
+        mount.style.cssText = 'position:absolute;inset:0;';
+        shadow.appendChild(mount);
+        playerBox.appendChild(host);
+        this.mediaHost = host;
+        this.mediaRoot = createRoot(mount);
+        this.mediaRoot.render(<CinemaMediaOverlay />);
+      }
 
-    const mainPanel = document.querySelector<HTMLElement>(
-      '#main-panel.ytmusic-player-page'
-    );
-    if (mainPanel && (!this.artistHost || !this.artistHost.isConnected)) {
-      document.getElementById(ARTIST_HOST_ID)?.remove();
-      const host = document.createElement('div');
-      host.id = ARTIST_HOST_ID;
-      host.dataset.collapsed = state.settings.polish.cinemaArtistCollapsed
-        ? 'true'
-        : 'false';
-      const shadow = host.attachShadow({ mode: 'open' });
-      const style = document.createElement('style');
-      style.textContent = `${fontCss}\n${CINEMA_ARTIST_CSS}`;
-      shadow.appendChild(style);
-      const mount = document.createElement('div');
-      mount.style.cssText = 'width:100%;height:100%;';
-      shadow.appendChild(mount);
-      mainPanel.appendChild(host);
-      this.artistHost = host;
-      this.artistRoot = createRoot(mount);
-      this.artistRoot.render(<CinemaArtistProfileCard />);
-    }
+      const mainPanel = document.querySelector<HTMLElement>(
+        YTM_SELECTORS.cinemaMainPanel
+      );
+      if (mainPanel && (!this.artistHost || !this.artistHost.isConnected)) {
+        document.getElementById(ARTIST_HOST_ID)?.remove();
+        const host = document.createElement('div');
+        host.id = ARTIST_HOST_ID;
+        host.dataset.collapsed = state.settings.polish.cinemaArtistCollapsed
+          ? 'true'
+          : 'false';
+        const shadow = host.attachShadow({ mode: 'open' });
+        const style = document.createElement('style');
+        style.textContent = `${fontCss}\n${CINEMA_ARTIST_CSS}`;
+        shadow.appendChild(style);
+        const mount = document.createElement('div');
+        mount.style.cssText = 'width:100%;height:100%;';
+        shadow.appendChild(mount);
+        mainPanel.appendChild(host);
+        this.artistHost = host;
+        this.artistRoot = createRoot(mount);
+        this.artistRoot.render(<CinemaArtistProfileCard />);
+      }
 
-    this.syncCollapsedAttr();
+      this.syncCollapsedAttr();
+    });
   }
 
   private unmountAll(): void {

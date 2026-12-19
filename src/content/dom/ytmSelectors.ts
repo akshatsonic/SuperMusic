@@ -1,21 +1,75 @@
 import type { PlayerCommand, PlayerUiState } from '../../shared/types';
 
+/**
+ * Single source of truth for YouTube Music DOM selectors.
+ * When YouTube Music updates element tags or classes, update them here.
+ */
+export const YTM_SELECTORS = {
+  video: 'video',
+  moviePlayer: '#movie_player',
+  player: 'ytmusic-player',
+  playerBar: 'ytmusic-player-bar',
+  playerPage: 'ytmusic-player-page',
+  cinemaPlayerBox: '#player.ytmusic-player-page',
+  cinemaMainPanel: '#main-panel.ytmusic-player-page',
+  sidePanel: '#side-panel',
+  adShowing:
+    '#movie_player.ad-showing, #movie_player.ad-interrupting, ytmusic-player.ad-showing',
+  adSkipButtons:
+    '.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, button.ytp-ad-skip-button-modern',
+  repeatButton: 'ytmusic-player-bar .repeat',
+  playerBarImg:
+    '.middle-controls .thumbnail-image-wrapper img, ytmusic-player-bar img.image, .ytmusicTrackInfoThumbnail',
+  songImageImg: '#song-image img#img',
+  titleEl: 'ytmusic-player-bar .title, .ytmusicTrackInfoTitle',
+  bylineEl: 'ytmusic-player-bar .byline, ytmusic-player-bar .subtitle',
+  likeButton:
+    'ytmusic-player-bar #button-shape-like button, .middle-controls-buttons #button-shape-like button',
+  playPauseButton: 'ytmusic-player-bar #play-pause-button',
+  nextButton: 'ytmusic-player-bar .next-button',
+  prevButton: 'ytmusic-player-bar .previous-button',
+  togglePlayerPageButton: 'ytmusic-player-bar .toggle-player-page-button',
+  playerTitleLink:
+    '#movie_player a.ytp-title-link[href*="v="], ytmusic-player a.ytp-title-link[href*="v="]',
+  playerBarTrackLink: 'ytmusic-player-bar a.yt-simple-endpoint[href*="watch?v="]',
+  selectedQueueImg: 'ytmusic-player-queue-item[selected] img',
+  avToggle: 'ytmusic-av-toggle',
+  avToggleVideoButton: '.video-button',
+  appLayout: 'ytmusic-app-layout',
+  navRightContent: 'ytmusic-nav-bar .right-content',
+  playerBarRightControls: [
+    'ytmusic-player-bar .right-controls-buttons',
+    'ytmusic-player-bar .middle-controls-buttons',
+    '.ytMusicMiniPlayerRightSection',
+  ],
+  guideFirstSectionItems:
+    'ytmusic-guide-renderer ytmusic-guide-section-renderer:first-child #items',
+  guidePlaylistSection:
+    'ytmusic-guide-renderer ytmusic-guide-section-renderer:nth-child(2)',
+  guidePlaylistEntries:
+    'ytmusic-guide-renderer ytmusic-guide-section-renderer:nth-child(2) #items ytmusic-guide-entry-renderer',
+  playlistShelves:
+    'ytmusic-playlist-shelf-renderer, ytmusic-two-column-browse-results-renderer ytmusic-shelf-renderer',
+  playlistRowItem: 'ytmusic-responsive-list-item-renderer',
+  queueContainer: '#queue ytmusic-player-queue, ytmusic-player-queue',
+  queueItems: '#queue ytmusic-player-queue-item, ytmusic-player-queue ytmusic-player-queue-item',
+  playerPageTabs: 'tp-yt-paper-tabs.ytmusic-player-page tp-yt-paper-tab',
+  lyricsTabRenderer: 'ytmusic-tab-renderer[page-type="MUSIC_PAGE_TYPE_TRACK_LYRICS"]',
+  lyricsTabFallbackRenderer: '#tab-renderer.ytmusic-player-page, ytmusic-tab-renderer',
+  syncedLyricsLines: 'ytmusic-synced-lyrics-renderer .lyrics-line',
+  descriptionShelf: 'ytmusic-description-shelf-renderer',
+} as const;
+
 export function getVideoElement(): HTMLVideoElement | null {
-  return document.querySelector<HTMLVideoElement>('video');
+  return document.querySelector<HTMLVideoElement>(YTM_SELECTORS.video);
 }
 
 export function isAdPlaying(): boolean {
-  return Boolean(
-    document.querySelector(
-      '#movie_player.ad-showing, #movie_player.ad-interrupting, ytmusic-player.ad-showing'
-    )
-  );
+  return Boolean(document.querySelector(YTM_SELECTORS.adShowing));
 }
 
 export function isRepeatOneActive(): boolean {
-  const repeatBtn = document.querySelector<HTMLElement>(
-    'ytmusic-player-bar .repeat'
-  );
+  const repeatBtn = document.querySelector<HTMLElement>(YTM_SELECTORS.repeatButton);
   if (!repeatBtn) return false;
   const label = (
     repeatBtn.getAttribute('aria-label') ||
@@ -26,23 +80,57 @@ export function isRepeatOneActive(): boolean {
 }
 
 export function getPlayerElement(): HTMLElement | null {
-  return document.querySelector<HTMLElement>('ytmusic-player');
+  return document.querySelector<HTMLElement>(YTM_SELECTORS.player);
+}
+
+export function getMovieOrPlayerElement(): HTMLElement | null {
+  return (
+    document.querySelector<HTMLElement>(YTM_SELECTORS.moviePlayer) ??
+    getPlayerElement()
+  );
+}
+
+export function isGuideCollapsed(): boolean {
+  return Boolean(
+    document
+      .querySelector(YTM_SELECTORS.appLayout)
+      ?.hasAttribute('is-guide-collapsed')
+  );
+}
+
+export function getQueueContainer(): HTMLElement | null {
+  return document.querySelector<HTMLElement>(YTM_SELECTORS.queueContainer);
+}
+
+export function getQueueItemNodes(): HTMLElement[] {
+  return Array.from(
+    document.querySelectorAll<HTMLElement>(YTM_SELECTORS.queueItems)
+  );
+}
+
+export function getVisiblePlaylistShelf(): HTMLElement | null {
+  const candidates = Array.from(
+    document.querySelectorAll<HTMLElement>(YTM_SELECTORS.playlistShelves)
+  );
+  for (const el of candidates) {
+    if (el.offsetParent === null) continue;
+    if (el.querySelector(YTM_SELECTORS.playlistRowItem)) {
+      return el;
+    }
+  }
+  return null;
 }
 
 export function getPlayerBarImg(): HTMLImageElement | null {
-  return document.querySelector<HTMLImageElement>(
-    '.middle-controls .thumbnail-image-wrapper img, ytmusic-player-bar img.image, .ytmusicTrackInfoThumbnail'
-  );
+  return document.querySelector<HTMLImageElement>(YTM_SELECTORS.playerBarImg);
 }
 
 export function getSongImage(): HTMLImageElement | null {
-  return document.querySelector<HTMLImageElement>('#song-image img#img');
+  return document.querySelector<HTMLImageElement>(YTM_SELECTORS.songImageImg);
 }
 
 export function getTitleElement(): HTMLElement | null {
-  return document.querySelector<HTMLElement>(
-    'ytmusic-player-bar .title, .ytmusicTrackInfoTitle'
-  );
+  return document.querySelector<HTMLElement>(YTM_SELECTORS.titleEl);
 }
 
 export function getTrackTitleText(): string {

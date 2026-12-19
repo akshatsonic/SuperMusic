@@ -1,7 +1,13 @@
 import { fisherYatesShuffle } from '../../lib/playlist/playlistUtils';
+import { safeCall } from '../../shared/safeRun';
 import { useSuperMusicStore } from '../../shared/store';
 import { playQueueItemAt, readYtmQueue } from './QueueReader';
-import { getVideoElement, isAdPlaying, isRepeatOneActive } from './ytmSelectors';
+import {
+  YTM_SELECTORS,
+  getVideoElement,
+  isAdPlaying,
+  isRepeatOneActive,
+} from './ytmSelectors';
 
 export const TRUE_SHUFFLE_NEXT_EVENT = 'sm-true-shuffle-next';
 
@@ -36,7 +42,7 @@ export class TrueShuffleController {
       if (!this.playNextRandomFromQueue()) {
         // Fallback to native next if queue has <= 1 item
         document
-          .querySelector<HTMLElement>('ytmusic-player-bar .next-button')
+          .querySelector<HTMLElement>(YTM_SELECTORS.nextButton)
           ?.click();
       }
     };
@@ -47,7 +53,7 @@ export class TrueShuffleController {
       if (!e.isTrusted) return;
       if (!useSuperMusicStore.getState().settings.polish.trueShuffle) return;
       const target = e.target as HTMLElement | null;
-      if (!target?.closest('ytmusic-player-bar .next-button')) return;
+      if (!target?.closest(YTM_SELECTORS.nextButton)) return;
 
       const queue = readYtmQueue(300);
       if (queue.length <= 1) return;
@@ -132,21 +138,26 @@ export class TrueShuffleController {
   }
 
   private checkTrackTransition(): void {
-    const { trueShuffle } = useSuperMusicStore.getState().settings.polish;
-    if (!trueShuffle) return;
-    if (isAdPlaying() || isRepeatOneActive()) return;
+    safeCall('TrueShuffle', 'checkTrackTransition', () => {
+      const { trueShuffle } = useSuperMusicStore.getState().settings.polish;
+      if (!trueShuffle) return;
+      if (isAdPlaying() || isRepeatOneActive()) return;
 
-    const now = Date.now();
-    if (now - this.lastJumpAt < 3000) return;
+      const now = Date.now();
+      if (now - this.lastJumpAt < 3000) return;
 
-    const video = getVideoElement();
-    if (!video || !Number.isFinite(video.duration) || video.duration < 8) {
-      return;
-    }
+      const video = getVideoElement();
+      if (!video || !Number.isFinite(video.duration) || video.duration < 8) {
+        return;
+      }
 
-    const remaining = video.duration - video.currentTime;
-    if ((video.ended || (!video.paused && remaining <= 0.55)) && remaining >= -0.5) {
-      this.playNextRandomFromQueue();
-    }
+      const remaining = video.duration - video.currentTime;
+      if (
+        (video.ended || (!video.paused && remaining <= 0.55)) &&
+        remaining >= -0.5
+      ) {
+        this.playNextRandomFromQueue();
+      }
+    });
   }
 }

@@ -5,6 +5,7 @@ import {
   isLikelyNonLyricsShelf,
 } from '../../lib/lyrics/ytmLyricsParser';
 import type { LyricsData, LyricsLine } from '../../shared/types';
+import { YTM_SELECTORS } from '../dom/ytmSelectors';
 
 export type YtmNativeLyricsResult =
   | { status: 'found'; synced: boolean; lines: LyricsLine[] }
@@ -137,13 +138,13 @@ export function scrapeStrictYtmLyricsDom(
   trackKey: string,
   previousRecord: ScrapedDomRecord | null
 ): { lyrics: LyricsData; rawText: string } | null {
-  const playerPage = document.querySelector<HTMLElement>('ytmusic-player-page');
+  const playerPage = document.querySelector<HTMLElement>(
+    YTM_SELECTORS.playerPage
+  );
   if (!playerPage) return null;
 
   const tabs = Array.from(
-    playerPage.querySelectorAll<HTMLElement>(
-      'tp-yt-paper-tabs.ytmusic-player-page tp-yt-paper-tab'
-    )
+    playerPage.querySelectorAll<HTMLElement>(YTM_SELECTORS.playerPageTabs)
   );
   const lyricsTab = tabs[1];
   if (!lyricsTab) return null;
@@ -157,15 +158,15 @@ export function scrapeStrictYtmLyricsDom(
   // (inactive tab panels retain previous-song DOM nodes in Polymer).
   if (!lyricsTab.classList.contains('iron-selected')) return null;
 
-  const sidePanel = playerPage.querySelector<HTMLElement>('#side-panel');
+  const sidePanel = playerPage.querySelector<HTMLElement>(YTM_SELECTORS.sidePanel);
   if (!sidePanel) return null;
 
   let lyricsScope = sidePanel.querySelector<HTMLElement>(
-    'ytmusic-tab-renderer[page-type="MUSIC_PAGE_TYPE_TRACK_LYRICS"]'
+    YTM_SELECTORS.lyricsTabRenderer
   );
   if (!lyricsScope) {
     const candidate = sidePanel.querySelector<HTMLElement>(
-      '#tab-renderer.ytmusic-player-page, ytmusic-tab-renderer'
+      YTM_SELECTORS.lyricsTabFallbackRenderer
     );
     const pageType = candidate?.getAttribute('page-type') || '';
     if (
@@ -180,9 +181,7 @@ export function scrapeStrictYtmLyricsDom(
 
   // 1. Synced lyrics renderer inside Lyrics tab
   const syncedNodes = Array.from(
-    lyricsScope.querySelectorAll<HTMLElement>(
-      'ytmusic-synced-lyrics-renderer .lyrics-line'
-    )
+    lyricsScope.querySelectorAll<HTMLElement>(YTM_SELECTORS.syncedLyricsLines)
   );
   if (syncedNodes.length > 0) {
     const lines = syncedNodes
@@ -215,7 +214,7 @@ export function scrapeStrictYtmLyricsDom(
 
   // 2. Plain lyrics shelf inside Lyrics tab (never Related / Browse bios)
   const shelf = lyricsScope.querySelector<HTMLElement>(
-    'ytmusic-description-shelf-renderer'
+    YTM_SELECTORS.descriptionShelf
   );
   if (!shelf) return null;
 

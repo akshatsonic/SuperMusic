@@ -4,7 +4,9 @@ import {
   togglePlaylistMembership,
 } from '../../lib/playlist/playlistUtils';
 import { UI_FONT_FAMILY } from '../../lib/fonts/fontLoader';
+import { safeCall } from '../../shared/safeRun';
 import { useSuperMusicStore } from '../../shared/store';
+import { YTM_SELECTORS, isGuideCollapsed } from './ytmSelectors';
 
 interface DiscoveredPlaylist {
   id: string;
@@ -279,9 +281,7 @@ export class PlaylistFoldersController {
 
   private discoverPlaylists(): DiscoveredPlaylist[] {
     const entries = Array.from(
-      document.querySelectorAll<HTMLElement>(
-        'ytmusic-guide-renderer ytmusic-guide-section-renderer:nth-child(2) #items ytmusic-guide-entry-renderer'
-      )
+      document.querySelectorAll<HTMLElement>(YTM_SELECTORS.guidePlaylistEntries)
     );
 
     const found: DiscoveredPlaylist[] = [];
@@ -307,50 +307,51 @@ export class PlaylistFoldersController {
   }
 
   private sync(): void {
-    const state = useSuperMusicStore.getState();
-    if (!state.settings.polish.playlistFolders) {
-      this.teardown();
-      return;
-    }
-
-    const layout = document.querySelector('ytmusic-app-layout');
-    if (layout?.hasAttribute('is-guide-collapsed')) {
-      this.teardown();
-      return;
-    }
-
-    const guideSection = document.querySelector<HTMLElement>(
-      'ytmusic-guide-renderer ytmusic-guide-section-renderer:nth-child(2)'
-    );
-    const itemsContainer = guideSection?.querySelector<HTMLElement>('#items');
-    if (!guideSection || !itemsContainer) {
-      return;
-    }
-
-    if (!this.host || !guideSection.contains(this.host)) {
-      const host = document.createElement('div');
-      host.id = FOLDERS_HOST_ID;
-      this.shadow = host.attachShadow({ mode: 'open' });
-      this.host = host;
-      guideSection.insertBefore(host, itemsContainer);
-    }
-
-    const playlists = this.discoverPlaylists();
-    const playlistMap = new Map(playlists.map((p) => [p.id, p]));
-    const folders = state.playlistFolders;
-
-    const groupedIds = new Set(folders.flatMap((f) => f.playlistIds));
-    for (const pl of playlists) {
-      if (groupedIds.has(pl.id)) {
-        pl.el.dataset.smInFolder = 'true';
-        pl.el.style.display = 'none';
-      } else {
-        delete pl.el.dataset.smInFolder;
-        pl.el.style.display = '';
+    safeCall('PlaylistFolders', 'sync', () => {
+      const state = useSuperMusicStore.getState();
+      if (!state.settings.polish.playlistFolders) {
+        this.teardown();
+        return;
       }
-    }
 
-    this.render(playlists, playlistMap);
+      if (isGuideCollapsed()) {
+        this.teardown();
+        return;
+      }
+
+      const guideSection = document.querySelector<HTMLElement>(
+        YTM_SELECTORS.guidePlaylistSection
+      );
+      const itemsContainer = guideSection?.querySelector<HTMLElement>('#items');
+      if (!guideSection || !itemsContainer) {
+        return;
+      }
+
+      if (!this.host || !guideSection.contains(this.host)) {
+        const host = document.createElement('div');
+        host.id = FOLDERS_HOST_ID;
+        this.shadow = host.attachShadow({ mode: 'open' });
+        this.host = host;
+        guideSection.insertBefore(host, itemsContainer);
+      }
+
+      const playlists = this.discoverPlaylists();
+      const playlistMap = new Map(playlists.map((p) => [p.id, p]));
+      const folders = state.playlistFolders;
+
+      const groupedIds = new Set(folders.flatMap((f) => f.playlistIds));
+      for (const pl of playlists) {
+        if (groupedIds.has(pl.id)) {
+          pl.el.dataset.smInFolder = 'true';
+          pl.el.style.display = 'none';
+        } else {
+          delete pl.el.dataset.smInFolder;
+          pl.el.style.display = '';
+        }
+      }
+
+      this.render(playlists, playlistMap);
+    });
   }
 
   private render(

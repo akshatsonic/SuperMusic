@@ -20,6 +20,12 @@ import { StatsTracker } from '../content/stats/StatsTracker';
 import { PageBeatReactor } from '../content/theme/PageBeatReactor';
 import { ThemeManager } from '../content/theme/ThemeManager';
 import { injectDocumentFonts } from '../lib/fonts/fontLoader';
+import {
+  type LifecycleModule,
+  safeCall,
+  safeDestroyModules,
+  safeStartModules,
+} from '../shared/safeRun';
 import { initStoreSync, useSuperMusicStore } from '../shared/store';
 import type { RuntimeMessage } from '../shared/types';
 
@@ -29,50 +35,41 @@ export default defineContentScript({
   cssInjectionMode: 'ui',
 
   async main(ctx) {
-    injectDocumentFonts();
+    safeCall('Fonts', 'inject', () => injectDocumentFonts());
     const unsubStore = initStoreSync();
 
-    const themeManager = new ThemeManager();
-    const mediaSync = new MediaSync();
     const audioEngine = new AudioEngine();
-    const visualizerCanvas = new VisualizerCanvas(audioEngine);
-    const sleepTimer = new SleepTimerController();
-    const lyricsService = new LyricsService();
-    const statsTracker = new StatsTracker();
-    const nativeEmbeds = new YtmNativeEmbeds();
-    const pageBeatReactor = new PageBeatReactor(audioEngine);
-    const videoAmbienceSync = new VideoAmbienceSync();
-    const adBlocker = new AdBlocker();
-    const cinemaStudio = new CinemaStudioController();
-    const playlistEnhancer = new PlaylistEnhancer();
-    const playlistFolders = new PlaylistFoldersController();
-    const trueShuffle = new TrueShuffleController();
+    const modules: ReadonlyArray<readonly [string, LifecycleModule]> = [
+      ['ThemeManager', new ThemeManager()],
+      ['MediaSync', new MediaSync()],
+      ['AudioEngine', audioEngine],
+      ['VisualizerCanvas', new VisualizerCanvas(audioEngine)],
+      ['SleepTimer', new SleepTimerController()],
+      ['LyricsService', new LyricsService()],
+      ['StatsTracker', new StatsTracker()],
+      ['NativeEmbeds', new YtmNativeEmbeds()],
+      ['PageBeatReactor', new PageBeatReactor(audioEngine)],
+      ['VideoAmbienceSync', new VideoAmbienceSync()],
+      ['AdBlocker', new AdBlocker()],
+      ['CinemaStudio', new CinemaStudioController()],
+      ['PlaylistEnhancer', new PlaylistEnhancer()],
+      ['PlaylistFolders', new PlaylistFoldersController()],
+      ['TrueShuffle', new TrueShuffleController()],
+    ];
 
-    themeManager.start();
-    mediaSync.start();
-    audioEngine.start();
-    visualizerCanvas.start();
-    sleepTimer.start();
-    lyricsService.start();
-    statsTracker.start();
-    nativeEmbeds.start();
-    pageBeatReactor.start();
-    videoAmbienceSync.start();
-    adBlocker.start();
-    cinemaStudio.start();
-    playlistEnhancer.start();
-    playlistFolders.start();
-    trueShuffle.start();
+    safeStartModules(modules);
 
     const onRuntimeMessage = (message: RuntimeMessage) => {
       if (!message || typeof message !== 'object') return;
-      if (message.type === 'PLAYER_COMMAND') {
-        executePlayerCommand(message.command, message.value);
-      } else if (message.type === 'OPEN_STAGE') {
-        useSuperMusicStore.getState().setStageOpen(true);
-      } else if (message.type === 'START_TOUR') {
-        useSuperMusicStore.getState().setTourOpen(true, 0);
-      }
+      safeCall('RuntimeMessage', message.type, () => {
+        if (message.type === 'PLAYER_COMMAND') {
+          executePlayerCommand(message.command, message.value);
+        } else if (message.type === 'OPEN_STAGE') {
+          useSuperMusicStore.getState().setStageOpen(true);
+        } else if (message.type === 'START_TOUR') {
+          useSuperMusicStore.getState().setTourOpen(true, 0);
+        }
+      });
     };
     chrome.runtime.onMessage.addListener(onRuntimeMessage);
 
@@ -100,21 +97,7 @@ export default defineContentScript({
 
     ctx.onInvalidated(() => {
       chrome.runtime.onMessage.removeListener(onRuntimeMessage);
-      trueShuffle.destroy();
-      playlistFolders.destroy();
-      playlistEnhancer.destroy();
-      cinemaStudio.destroy();
-      adBlocker.destroy();
-      videoAmbienceSync.destroy();
-      pageBeatReactor.destroy();
-      nativeEmbeds.destroy();
-      statsTracker.destroy();
-      lyricsService.destroy();
-      sleepTimer.destroy();
-      visualizerCanvas.destroy();
-      audioEngine.destroy();
-      mediaSync.destroy();
-      themeManager.destroy();
+      safeDestroyModules(modules);
       unsubStore();
     });
   },

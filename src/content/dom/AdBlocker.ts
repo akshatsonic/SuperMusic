@@ -1,12 +1,11 @@
+import { safeCall } from '../../shared/safeRun';
 import { useSuperMusicStore } from '../../shared/store';
-import { getVideoElement, isAdPlaying } from './ytmSelectors';
-
-const SKIP_BUTTON_SELECTORS = [
-  '.ytp-skip-ad-button',
-  '.ytp-ad-skip-button',
-  '.ytp-ad-skip-button-modern',
-  'button.ytp-ad-skip-button-modern',
-].join(', ');
+import {
+  YTM_SELECTORS,
+  getMovieOrPlayerElement,
+  getVideoElement,
+  isAdPlaying,
+} from './ytmSelectors';
 
 /**
  * Lightweight client-side ad companion: automatically clicks YouTube's
@@ -50,19 +49,19 @@ export class AdBlocker {
   }
 
   private sync(): void {
-    this.attachObserverIfNeeded();
-    this.handleAdState();
+    safeCall('AdBlocker', 'sync', () => {
+      this.attachObserverIfNeeded();
+      this.handleAdState();
+    });
   }
 
   private attachObserverIfNeeded(): void {
     if (this.observer) return;
-    const player =
-      document.getElementById('movie_player') ??
-      document.querySelector<HTMLElement>('ytmusic-player');
+    const player = getMovieOrPlayerElement();
     if (!player) return;
 
     this.observer = new MutationObserver(() => {
-      this.handleAdState();
+      safeCall('AdBlocker', 'observer', () => this.handleAdState());
     });
     this.observer.observe(player, {
       attributes: true,
@@ -97,7 +96,7 @@ export class AdBlocker {
       }
 
       const skipBtn = document.querySelector<HTMLButtonElement>(
-        SKIP_BUTTON_SELECTORS
+        YTM_SELECTORS.adSkipButtons
       );
       if (skipBtn && !skipBtn.disabled && skipBtn.offsetParent !== null) {
         skipBtn.click();

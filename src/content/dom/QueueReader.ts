@@ -1,15 +1,8 @@
 import type { QueueItem } from '../../shared/types';
-
-function getQueueNodes(): HTMLElement[] {
-  return Array.from(
-    document.querySelectorAll<HTMLElement>(
-      '#queue ytmusic-player-queue-item, ytmusic-player-queue ytmusic-player-queue-item'
-    )
-  );
-}
+import { getQueueItemNodes } from './ytmSelectors';
 
 export function readYtmQueue(limit = 300): QueueItem[] {
-  const nodes = getQueueNodes().slice(0, limit);
+  const nodes = getQueueItemNodes().slice(0, limit);
   return nodes.map((node, index) => {
     const title =
       node.querySelector<HTMLElement>('.song-title')?.textContent?.trim() ||
@@ -34,7 +27,7 @@ export function readYtmQueue(limit = 300): QueueItem[] {
 }
 
 export function playQueueItemAt(index: number): boolean {
-  const nodes = getQueueNodes();
+  const nodes = getQueueItemNodes();
   const target = nodes[index];
   if (!target) return false;
 
