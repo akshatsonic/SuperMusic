@@ -617,7 +617,6 @@
         dragStartX = e.clientX;
         dragStartY = e.clientY;
         dragMoved = false;
-        island.setPointerCapture(e.pointerId);
       });
 
       island.addEventListener('pointermove', (e) => {
@@ -628,6 +627,9 @@
           dragMoved = true;
           dragging = true;
           island.classList.add('dragging');
+          try {
+            island.setPointerCapture(e.pointerId);
+          } catch (_) {}
           sendIpc('drag_start');
         }
         if (dragMoved) {
@@ -638,7 +640,9 @@
       const finishDrag = (e) => {
         if (dragPointerId !== e.pointerId) return;
         try {
-          island.releasePointerCapture(e.pointerId);
+          if (island.hasPointerCapture(e.pointerId)) {
+            island.releasePointerCapture(e.pointerId);
+          }
         } catch (_) {}
         if (dragMoved) {
           sendIpc('drag_end');
@@ -651,10 +655,10 @@
       island.addEventListener('pointerup', finishDrag);
       island.addEventListener('pointercancel', finishDrag);
 
-      // Double-click background to snap cleanly back to top-center
+      // Double-click island to open or focus YouTube Music
       island.addEventListener('dblclick', (e) => {
         if (e.target.closest('button, input, .scrub-track')) return;
-        sendIpc('recenter');
+        sendIpc('open_ytm');
       });
 
       island.addEventListener(
@@ -760,6 +764,13 @@
         } catch (_) {}
       }
 
+      function resetCoverTheme() {
+        island.style.removeProperty('--hi-accent');
+        island.style.removeProperty('--hi-border');
+        island.style.removeProperty('--hi-glow');
+        island.style.removeProperty('--hi-bg');
+      }
+
       function renderVolume() {
         const displayVol = state.muted ? 0 : state.volume;
         volFill.style.width = `${displayVol}%`;
@@ -790,14 +801,29 @@
         playIcon.style.display = state.is_playing ? 'none' : 'block';
         pauseIcon.style.display = state.is_playing ? 'block' : 'none';
 
-        const artSrc = state.artwork_data_url || FALLBACK_ART;
+        const artSrc = state.artwork_data_url || state.artwork_url || FALLBACK_ART;
         if (artSrc !== lastArtUrl) {
           lastArtUrl = artSrc;
+          artMini.onerror = () => {
+            if (artMini.src !== FALLBACK_ART) artMini.src = FALLBACK_ART;
+          };
           artMini.src = artSrc;
           artBig.onload = () => {
-            if (state.artwork_data_url) extractCoverTheme(artBig);
+            if (state.artwork_data_url || state.artwork_url) {
+              extractCoverTheme(artBig);
+            }
+          };
+          artBig.onerror = () => {
+            if (artBig.src !== FALLBACK_ART) {
+              artMini.src = FALLBACK_ART;
+              artBig.src = FALLBACK_ART;
+              resetCoverTheme();
+            }
           };
           artBig.src = artSrc;
+          if (!state.artwork_data_url && !state.artwork_url) {
+            resetCoverTheme();
+          }
         }
 
         renderVolume();

@@ -163,12 +163,10 @@ if (existsSync(OUTPUT_DIR)) {
   }
 }
 
-// 1. Build fresh extension bundles & ensure desktop island release binary exists
+// 1. Build fresh extension bundles & desktop island release binary
 run('npm run build');
 run('npx wxt build -b firefox --mv3');
-if (!existsSync(join(ISLAND_RELEASE_DIR, 'SuperMusicIsland.exe'))) {
-  run('cargo build --release', join(ROOT, 'desktop-island'));
-}
+run('cargo build --release', join(ROOT, 'desktop-island'));
 
 // Sync desktop-island/dist
 mkdirSync(ISLAND_DIST_DIR, { recursive: true });

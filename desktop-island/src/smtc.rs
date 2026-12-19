@@ -29,6 +29,7 @@ pub struct MediaSnapshot {
     pub volume: u8,
     pub muted: bool,
     pub artwork_data_url: Option<String>,
+    pub artwork_url: Option<String>,
 }
 
 impl Default for MediaSnapshot {
@@ -47,6 +48,7 @@ impl Default for MediaSnapshot {
             volume: vol.percent,
             muted: vol.muted,
             artwork_data_url: None,
+            artwork_url: None,
         }
     }
 }
@@ -188,15 +190,25 @@ fn filetime_ticks_to_unix_ms(universal_time_100ns: i64) -> Option<u64> {
     Some(((universal_time_100ns - EPOCH_DIFF_100NS) / 10_000) as u64)
 }
 
+#[derive(Default)]
+struct ArtCache {
+    key: String,
+    prev_track_data: Option<String>,
+    data: Option<String>,
+    retries: u8,
+    used_prev_fallback: bool,
+}
+
 fn read_snapshot(
     manager: &GlobalSystemMediaTransportControlsSessionManager,
-    cached_art_key: &mut String,
-    cached_art_data: &mut Option<String>,
+    art: &mut ArtCache,
 ) -> MediaSnapshot {
     let vol = audio::get_volume_state();
     let Some(session) = pick_best_session(manager) else {
-        cached_art_key.clear();
-        *cached_art_data = None;
+        art.key.clear();
+        art.data = None;
+        art.retries = 0;
+        art.used_prev_fallback = false;
         return MediaSnapshot {
             volume: vol.percent,
             muted: vol.muted,
@@ -243,15 +255,45 @@ fn read_snapshot(
         && playback_status != GlobalSystemMediaTransportControlsSessionPlaybackStatus::Stopped;
 
     let art_key = format!("{}::{}", title, artist);
-    if active && art_key != *cached_art_key {
-        *cached_art_key = art_key;
-        *cached_art_data = props
-            .as_ref()
-            .and_then(|p| p.Thumbnail().ok())
-            .and_then(|t| read_thumbnail_data_url(&t));
-    } else if !active {
-        cached_art_key.clear();
-        *cached_art_data = None;
+    if !active {
+        if art.data.is_some() {
+            art.prev_track_data = art.data.take();
+        }
+        art.key.clear();
+        art.retries = 0;
+        art.used_prev_fallback = false;
+    } else {
+        if art_key != art.key {
+            if art.data.is_some() {
+                art.prev_track_data = art.data.take();
+            }
+            art.key = art_key;
+            art.data = None;
+            art.retries = 0;
+            art.used_prev_fallback = false;
+        }
+
+        // Browsers often update SMTC Title before asynchronously updating Thumbnail.
+        // Retry reading the thumbnail while missing or while falling back to the
+        // previous track's bytes during the first few polls after a track switch.
+        if (art.data.is_none() || art.used_prev_fallback) && art.retries < 16 {
+            art.retries = art.retries.saturating_add(1);
+            let fetched = props
+                .as_ref()
+                .and_then(|p| p.Thumbnail().ok())
+                .and_then(|t| read_thumbnail_data_url(&t));
+
+            if let Some(fresh) = fetched {
+                let is_stale_prev = art.prev_track_data.as_ref() == Some(&fresh);
+                if !is_stale_prev {
+                    art.data = Some(fresh);
+                    art.used_prev_fallback = false;
+                } else if art.retries >= 6 && art.data.is_none() {
+                    art.data = Some(fresh);
+                    art.used_prev_fallback = true;
+                }
+            }
+        }
     }
 
     let mut position_sec = 0.0;
@@ -296,7 +338,8 @@ fn read_snapshot(
         updated_at_ms: now,
         volume: vol.percent,
         muted: vol.muted,
-        artwork_data_url: cached_art_data.clone(),
+        artwork_data_url: art.data.clone(),
+        artwork_url: None,
     }
 }
 
@@ -375,8 +418,7 @@ where
             }
         };
 
-        let mut cached_art_key = String::new();
-        let mut cached_art_data: Option<String> = None;
+        let mut art_cache = ArtCache::default();
         let mut last_emitted: Option<MediaSnapshot> = None;
 
         loop {
@@ -387,7 +429,7 @@ where
                 ran_command = true;
             }
 
-            let snap = read_snapshot(&manager, &mut cached_art_key, &mut cached_art_data);
+            let snap = read_snapshot(&manager, &mut art_cache);
 
             let changed = match &last_emitted {
                 None => true,
@@ -399,7 +441,7 @@ where
                         || prev.is_playing != snap.is_playing
                         || prev.volume != snap.volume
                         || prev.muted != snap.muted
-                        || prev.artwork_data_url.is_some() != snap.artwork_data_url.is_some()
+                        || prev.artwork_data_url != snap.artwork_data_url
                         || (prev.duration_sec - snap.duration_sec).abs() >= 1.0
                         || (prev.position_sec - snap.position_sec).abs() >= 1.5
                 }
@@ -410,7 +452,18 @@ where
                 last_emitted = Some(snap);
             }
 
-            let poll_wait = if last_emitted.as_ref().map(|s| s.is_playing).unwrap_or(false) {
+            let awaiting_art = last_emitted
+                .as_ref()
+                .map(|s| {
+                    s.active
+                        && (s.artwork_data_url.is_none() || art_cache.used_prev_fallback)
+                        && art_cache.retries < 16
+                })
+                .unwrap_or(false);
+
+            let poll_wait = if awaiting_art {
+                Duration::from_millis(250)
+            } else if last_emitted.as_ref().map(|s| s.is_playing).unwrap_or(false) {
                 Duration::from_millis(450)
             } else {
                 Duration::from_millis(800)
@@ -420,7 +473,7 @@ where
                 execute_media_command(&manager, cmd);
                 // Re-read quickly after a command for crisp UI feedback
                 thread::sleep(Duration::from_millis(70));
-                let after = read_snapshot(&manager, &mut cached_art_key, &mut cached_art_data);
+                let after = read_snapshot(&manager, &mut art_cache);
                 on_update(after.clone());
                 last_emitted = Some(after);
             }

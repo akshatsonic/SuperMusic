@@ -16,17 +16,21 @@ use std::thread;
 use base64::Engine as _;
 use tao::dpi::{LogicalPosition, LogicalSize};
 use tao::event::{Event, WindowEvent};
-use tao::event_loop::{ControlFlow, EventLoopBuilder};
+use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 use tao::platform::windows::{WindowBuilderExtWindows, WindowExtWindows};
 use tao::window::WindowBuilder;
-use windows::core::PCWSTR;
-use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, HWND, POINT, RECT};
+use windows::core::{w, PCWSTR};
+use windows::Win32::Foundation::{
+    BOOL, ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, POINT, RECT,
+};
 use windows::Win32::System::Threading::CreateMutexW;
+use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetCursorPos, GetWindowLongW, GetWindowRect, SetWindowLongW, SetWindowPos, ShowWindow,
+    EnumWindows, GetCursorPos, GetWindowLongW, GetWindowRect, GetWindowTextW, IsIconic,
+    IsWindowVisible, SetForegroundWindow, SetWindowLongW, SetWindowPos, ShowWindow,
     SystemParametersInfoW, GWL_EXSTYLE, HWND_TOPMOST, SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SW_HIDE, SW_SHOWNOACTIVATE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    SWP_NOSIZE, SW_HIDE, SW_RESTORE, SW_SHOWNOACTIVATE, SW_SHOWNORMAL,
+    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
 };
 use wry::{WebContext, WebViewBuilder};
 
@@ -49,6 +53,7 @@ const UI_HTML_TEMPLATE: &str = include_str!("ui.html");
 #[derive(Debug)]
 enum UserEvent {
     MediaUpdate(MediaSnapshot),
+    WebMetaUpdated,
     Ipc(String),
     Tray(TrayAction),
 }
@@ -251,7 +256,101 @@ fn update_drag(hwnd: HWND, drag: DragState, current_logical_w: f64, scale_factor
     }
 }
 
-fn spawn_web_meta_bridge(web_meta: Arc<Mutex<Option<discord::WebTrackMeta>>>) {
+struct FindYtmWindowState {
+    self_hwnd: isize,
+    found: Option<HWND>,
+}
+
+unsafe extern "system" fn enum_ytm_window_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
+    let state = &mut *(lparam.0 as *mut FindYtmWindowState);
+    if (hwnd.0 as isize) == state.self_hwnd {
+        return BOOL(1);
+    }
+    if !IsWindowVisible(hwnd).as_bool() {
+        return BOOL(1);
+    }
+    let mut buf = [0u16; 256];
+    let len = GetWindowTextW(hwnd, &mut buf);
+    if len <= 0 {
+        return BOOL(1);
+    }
+    let title = String::from_utf16_lossy(&buf[..len as usize]).to_lowercase();
+    if title.contains("youtube music") {
+        state.found = Some(hwnd);
+        return BOOL(0);
+    }
+    BOOL(1)
+}
+
+fn open_youtube_music_page(self_hwnd: HWND) {
+    unsafe {
+        let mut state = FindYtmWindowState {
+            self_hwnd: self_hwnd.0 as isize,
+            found: None,
+        };
+        let _ = EnumWindows(
+            Some(enum_ytm_window_proc),
+            LPARAM((&mut state as *mut FindYtmWindowState) as isize),
+        );
+
+        if let Some(target) = state.found {
+            if IsIconic(target).as_bool() {
+                let _ = ShowWindow(target, SW_RESTORE);
+            }
+            let _ = SetForegroundWindow(target);
+            return;
+        }
+
+        let _ = ShellExecuteW(
+            None,
+            w!("open"),
+            w!("https://music.youtube.com"),
+            None,
+            None,
+            SW_SHOWNORMAL,
+        );
+    }
+}
+
+fn matching_web_artwork_url(
+    snap: &MediaSnapshot,
+    web_meta: &Arc<Mutex<Option<discord::WebTrackMeta>>>,
+) -> Option<String> {
+    if !snap.active || snap.title.trim().is_empty() {
+        return None;
+    }
+    let guard = web_meta.lock().ok()?;
+    let meta = guard.as_ref()?;
+    let m_title = meta.title.trim();
+    if m_title.is_empty() {
+        return None;
+    }
+    let s_title = snap.title.trim();
+    let matches = m_title.eq_ignore_ascii_case(s_title)
+        || s_title.to_lowercase().contains(&m_title.to_lowercase())
+        || m_title.to_lowercase().contains(&s_title.to_lowercase());
+    if !matches {
+        return None;
+    }
+    if meta.hi_res_artwork_url.starts_with("https://") {
+        return Some(meta.hi_res_artwork_url.trim().to_string());
+    }
+    if meta.artwork_url.starts_with("https://") {
+        return Some(meta.artwork_url.trim().to_string());
+    }
+    if let Some(ref vid) = meta.video_id {
+        let v = vid.trim();
+        if !v.is_empty() && v.len() <= 20 {
+            return Some(format!("https://i.ytimg.com/vi/{}/hqdefault.jpg", v));
+        }
+    }
+    None
+}
+
+fn spawn_web_meta_bridge(
+    web_meta: Arc<Mutex<Option<discord::WebTrackMeta>>>,
+    proxy: EventLoopProxy<UserEvent>,
+) {
     thread::spawn(move || {
         let bridge_log = std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
@@ -324,6 +423,7 @@ fn spawn_web_meta_bridge(web_meta: Arc<Mutex<Option<discord::WebTrackMeta>>>) {
                     if let Ok(mut guard) = web_meta.lock() {
                         *guard = Some(meta);
                     }
+                    let _ = proxy.send_event(UserEvent::WebMetaUpdated);
                 }
             }
             let _ = stream.write_all(
@@ -355,6 +455,7 @@ fn main() {
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy_ipc = event_loop.create_proxy();
     let proxy_smtc = event_loop.create_proxy();
+    let proxy_meta = event_loop.create_proxy();
     let proxy_tray = event_loop.create_proxy();
 
     let window = WindowBuilder::new()
@@ -399,7 +500,7 @@ fn main() {
     let auto_hide_flag = Arc::new(AtomicBool::new(false));
     let discord_flag = Arc::new(AtomicBool::new(true));
     let web_meta = Arc::new(Mutex::new(None));
-    spawn_web_meta_bridge(Arc::clone(&web_meta));
+    spawn_web_meta_bridge(Arc::clone(&web_meta), proxy_meta);
     let discord_tx = discord::spawn_discord_worker(Arc::clone(&discord_flag), Arc::clone(&web_meta));
     let mut manually_hidden = false;
     let mut custom_position = false;
@@ -431,7 +532,8 @@ fn main() {
         *control_flow = ControlFlow::Wait;
 
         match event {
-            Event::UserEvent(UserEvent::MediaUpdate(snap)) => {
+            Event::UserEvent(UserEvent::MediaUpdate(mut snap)) => {
+                snap.artwork_url = matching_web_artwork_url(&snap, &web_meta);
                 let should_show =
                     !manually_hidden && (!auto_hide_flag.load(Ordering::Relaxed) || snap.active);
                 let currently_visible = visible_flag.load(Ordering::Relaxed);
@@ -447,6 +549,16 @@ fn main() {
                 push_snapshot(&webview, &snap);
                 let _ = discord_tx.send(snap.clone());
                 last_snapshot = Some(snap);
+            }
+
+            Event::UserEvent(UserEvent::WebMetaUpdated) => {
+                if let Some(ref mut snap) = last_snapshot {
+                    let next_url = matching_web_artwork_url(snap, &web_meta);
+                    if next_url != snap.artwork_url {
+                        snap.artwork_url = next_url;
+                        push_snapshot(&webview, snap);
+                    }
+                }
             }
 
             Event::UserEvent(UserEvent::Ipc(msg)) => {
@@ -484,6 +596,8 @@ fn main() {
                     custom_position = false;
                     let (w, h) = current_size(is_expanded, hud_open);
                     snap_window_top_center(hwnd, w, h, window.scale_factor());
+                } else if msg == "open_ytm" {
+                    open_youtube_music_page(hwnd);
                 } else if msg == "playpause" {
                     let _ = cmd_tx.send(MediaCommand::PlayPause);
                 } else if msg == "next" {
