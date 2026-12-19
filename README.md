@@ -8,6 +8,11 @@
   A free browser extension (plus an optional tiny Windows desktop bar) that gives <strong>YouTube Music</strong> better themes, full-screen synced lyrics, Cinema mode, a 10-band equalizer, playlist search &amp; folders, true shuffle, listening stats, ad blocking, and Discord Rich Presence.
 </p>
 
+<p align="center">
+  <a href="https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Setup-2.3.0.exe"><strong>Download Windows 1-Click Installer (.exe)</strong></a> &nbsp;•&nbsp;
+  <a href="https://github.com/madireis/SuperMusic/releases/latest"><strong>All Downloads (Chrome, Brave, Edge, Opera, Firefox)</strong></a>
+</p>
+
 ---
 
 ## Screenshots
@@ -75,73 +80,67 @@
 
 ## Easy Installation Guide
 
-### What You Need
-- **Browser:** Chrome, Brave, Edge, Opera, Vivaldi, Chromium (`114+`), or Firefox (`128+`) on **Windows**, **macOS**, or **Linux**
-- **Node.js 18+:** [Download Node.js here](https://nodejs.org/) if you don't have it yet
+No Node.js, Rust, or coding tools needed. Pick your OS below:
+
+### Option A: Windows — 1-Click Installer *(Recommended)*
+
+1. Download **[SuperMusic-Setup-2.3.0.exe](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Setup-2.3.0.exe)** and double-click it.
+2. When setup finishes, it launches the **Desktop Pill** and opens your **Browser Extensions** page + the **Extension** folder.
+3. Turn **Developer mode** ON (top right), then **drag the highlighted `Extension` folder onto the page** *(or click **Load unpacked** → press `Ctrl+V` → **Enter**)*.
+4. Open **[music.youtube.com](https://music.youtube.com)** and click **SuperMusic** at the top right!
+
+> *(Want only the standalone Windows Desktop Pill without the installer? Download [`SuperMusic-Desktop-Island-2.3.0-win64-portable.zip`](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Desktop-Island-2.3.0-win64-portable.zip), unzip it, and double-click `SuperMusicIsland.exe`.)*
 
 ---
 
-### Part 1: Install the Browser Extension (2 Minutes)
+### Option B: Chrome, Brave, Edge, Opera, Vivaldi, or Firefox (Windows / macOS / Linux)
 
-**1. Download the code**
-
-Open your terminal (or Command Prompt / PowerShell) and run:
-
-```bash
-git clone https://github.com/madireis/SuperMusic.git
-cd SuperMusic
-```
-
-*(Don't use git? Click the green **Code** button at the top of this page → **Download ZIP**, then unzip it and open a terminal inside that folder.)*
-
-**2. Build the extension**
-
-```bash
-npm install
-npm run build
-```
-
-*Using **Firefox** instead? Run `npm run build:firefox` instead of `npm run build`.*
-
-**3. Add it to your browser**
+**Manual ZIP (no terminal):**
 
 - **Chrome / Brave / Edge / Opera / Vivaldi:**
-  1. Go to `chrome://extensions` *(or `brave://extensions` / `edge://extensions` / `opera://extensions`)* in your address bar.
-  2. Turn **Developer mode** ON (top right).
-  3. Click **Load unpacked**.
-  4. Pick the `.output/chrome-mv3` folder inside `SuperMusic`.
+  1. Download **[SuperMusic-2.3.0-Chrome-Brave-Edge-Opera.zip](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-2.3.0-Chrome-Brave-Edge-Opera.zip)** and unzip it.
+  2. Go to `chrome://extensions` *(or `brave://extensions` / `edge://extensions` / `opera://extensions`)*.
+  3. Turn **Developer mode** ON (top right) → click **Load unpacked** → pick the unzipped folder.
 - **Firefox (`128+`):**
-  1. Open `about:debugging#/runtime/this-firefox`.
-  2. Click **Load Temporary Add-on…** and pick `.output/firefox-mv3/manifest.json`.
+  1. Download **[SuperMusic-2.3.0-Firefox.zip](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-2.3.0-Firefox.zip)** and unzip it.
+  2. Open `about:debugging#/runtime/this-firefox` → click **Load Temporary Add-on…** → pick `manifest.json`.
 
-**4. Open YouTube Music**
+**1-Line Terminal Install (macOS &amp; Linux):**
 
-Go to **[music.youtube.com](https://music.youtube.com)** — you'll see the **SuperMusic** button at the top right and a quick 4-step tour.
+```bash
+curl -fsSL https://github.com/madireis/SuperMusic/releases/latest/download/install.sh | bash
+```
+
+*(Add `-s -- --firefox` at the end if you use Firefox.)*
 
 > **Tip:** To see the Browser Top Mini-Bar on local files (`file://`), go to `chrome://extensions` → **Details** on SuperMusic → turn ON **Allow access to file URLs**.
 
 ---
 
-### Part 2: Windows Desktop Pill &amp; Discord Status *(Optional, Windows Only)*
+### Optional: Link Discord Rich Presence *(Windows Desktop Pill)*
 
-Want the mini pill to float over games and show live album art on Discord?
-
-1. Install **Rust** from [rustup.rs](https://rustup.rs/) (Microsoft WebView2 is already built into Windows 10/11).
-2. Build and run it:
-
-```bash
-cd desktop-island
-cargo build --release
-```
-
-3. Double-click `desktop-island/target/release/SuperMusicIsland.exe` *(keep `WebView2Loader.dll` in the same folder if you move the `.exe`)*.
-4. Right-click the purple **EQ** icon in your Windows taskbar tray anytime to hide/show it, auto-hide when idle, snap back to top-center, turn Discord status on/off, or start it automatically with Windows.
-
-#### Link Discord (takes 20 seconds)
 1. Go to [discord.com/developers/applications](https://discord.com/developers/applications) → **New Application** → name it **`YouTube Music`** → copy the **Application ID**.
-2. Keep `SuperMusicIsland.exe` open.
+2. Make sure the Windows Desktop Pill (`SuperMusicIsland.exe`) is running (purple **EQ** icon in your taskbar tray).
 3. Open **SuperMusic → Tools** → paste the ID into **`Discord App Client ID`** → click **Link RPC**.
 4. In Discord: **User Settings → Activity Privacy → Share your detected activities with others** → ON.
+
+---
+
+<details>
+<summary><strong>For Developers: Build from Source</strong></summary>
+
+Requirements: **Node.js 18+** (and **Rust** if building `desktop-island`).
+
+```bash
+git clone https://github.com/madireis/SuperMusic.git
+cd SuperMusic
+npm install
+npm run build        # or: npm run build:firefox
+```
+
+Load `.output/chrome-mv3` (or `.output/firefox-mv3/manifest.json`) in your browser, and run `npm run release:build` to build all release `.zip`s and `SuperMusic-Setup-2.3.0.exe`.
+
+</details>
 
 ---
 

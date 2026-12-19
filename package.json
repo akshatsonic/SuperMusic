@@ -13,7 +13,8 @@
     "build:all": "wxt build && wxt build -b firefox --mv3 && wxt build -b edge && wxt build -b opera",
     "zip": "wxt zip",
     "typecheck": "wxt prepare && tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "release:build": "node scripts/build-release.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.511.0",

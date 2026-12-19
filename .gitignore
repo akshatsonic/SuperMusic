@@ -5,6 +5,7 @@ node_modules/
 .output/
 .wxt/
 dist/
+release/
 
 # Desktop Island Rust build outputs (keep vendor/WebView2Loader.dll)
 desktop-island/target/
