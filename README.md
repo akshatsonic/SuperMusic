@@ -36,8 +36,12 @@
 | ![Equalizer & Audio Effects](store-assets/03-audio-equalizer.png) | ![Cover-Matched Themes](store-assets/04-adaptive-themes.png) |
 
 <p align="center">
-  <img src="store-assets/05-island-and-popup.png" alt="Floating Top Pill and Menu" width="85%" />
+  <img src="store-assets/05-island-and-popup.png" alt="Floating Desktop Pill" width="85%" />
 </p>
+
+| Desktop HyperIsland | Discord Rich Presence |
+| :---: | :---: |
+| <img src="store-assets/07-desktop-hyperisland.png" alt="Desktop HyperIsland" /> | <img src="store-assets/06-discord-presence.png" alt="Discord Rich Presence" width="260" /> |
 
 ---
 
