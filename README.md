@@ -5,163 +5,162 @@
 <h1 align="center">SuperMusic for YouTube Music</h1>
 
 <p align="center">
-  Turn <strong>YouTube Music</strong> into a studio-grade audio &amp; visual music platform — with adaptive OKLCH &amp; Spicetify themes, Cinema Studio mode, beat-reactive synced lyrics, 10-band EQ + DJ Mashup Crossfade + Smart Volume Normalizer, playlist search/sort/folders &amp; True Shuffle, live Stats/Last.fm, a floating HyperOS Dynamic Island, and Discord Rich Presence.
+  A free browser extension (plus an optional tiny Windows desktop bar) that gives <strong>YouTube Music</strong> better themes, full-screen synced lyrics, Cinema mode, a 10-band equalizer, playlist search &amp; folders, true shuffle, listening stats, ad blocking, and Discord Rich Presence.
 </p>
 
 ---
 
-## Showcase
+## Screenshots
 
-| Cinema Studio Mode | Big Lyrics Stage |
+| Cinema Mode | Full-Screen Lyrics |
 | :---: | :---: |
-| ![Cinema Studio Mode](store-assets/01-cinema-studio.png) | ![Big Lyrics Stage](store-assets/02-lyrics-stage.png) |
+| ![Cinema Mode](store-assets/01-cinema-studio.png) | ![Full-Screen Lyrics](store-assets/02-lyrics-stage.png) |
 
-| 10-Band EQ &amp; Audio Engine | Adaptive OKLCH &amp; Spicetify Themes |
+| Equalizer &amp; Audio Effects | Cover-Matched Themes |
 | :---: | :---: |
-| ![Audio Equalizer & Effects](store-assets/03-audio-equalizer.png) | ![Adaptive OKLCH Themes](store-assets/04-adaptive-themes.png) |
+| ![Equalizer & Audio Effects](store-assets/03-audio-equalizer.png) | ![Cover-Matched Themes](store-assets/04-adaptive-themes.png) |
 
 <p align="center">
-  <img src="store-assets/05-island-and-popup.png" alt="HyperOS Dynamic Island & Extension Popup" width="85%" />
+  <img src="store-assets/05-island-and-popup.png" alt="Floating Top Pill and Menu" width="85%" />
 </p>
 
 ---
 
-## Key Features
+## Everything SuperMusic Does
 
-- **Adaptive OKLCH &amp; Spicetify Skins:** Cover-matched `Ambient`, `OLED Noir`, `Dynamic`, and `Frosted` themes paired with Spicetify-inspired UI skins (`Bloom`, `Comfy`, `Sleek`, `Catppuccin`) and **Live Video Frame Ambience**.
-- **Cinema Studio Mode (`Shift + C`):** Full-width 3/4 view combining a maximized video / hi-res cover switcher with an embedded **Artist Profile** (Top Songs, Albums/Singles, Videos, Related Artists, inline playable album viewer, and multi-artist switcher).
-- **Beat-Reactive Stage &amp; Synced Lyrics (`Shift + F`):** Word/line-synced lyrics via LRCLIB with native YouTube Music lyrics fallback, customizable geometric fonts, beat-bouncing artwork, and shareable quote cards.
-- **Studio Audio Engine:** 10-band EQ presets, Slowed + Reverb / Nightcore vibe modes, **Smart Loudness Normalizer**, **DJ Mashup Crossfade** (low-pass filter sweep + stereo echo tail), and 60fps canvas visualizers.
-- **Playlist &amp; Queue Superpowers:** Native-styled **Search inside playlists**, **Sort** (A–Z, Artist, Duration, Reverse), **Duplicate Finder**, collapsible **Sidebar Playlist Folders**, and unbiased **Fisher-Yates True Shuffle**.
-- **Live Listening Stats, Recap PNG &amp; Last.fm:** Dedicated **Stats** tab in the left sidebar (`Upgrade → Stats`), popup, and in-page menu with 7-day charts, searchable play history, downloadable Recap PNG cards, and live Last.fm scrobbling.
-- **HyperOS Dynamic Island (Browser + Windows Desktop):** Cross-tab floating top pill in Chrome/Brave/Edge/Opera/Firefox + optional **frameless Windows Desktop Companion** with CoreAudio volume &amp; **Discord Rich Presence**.
-- **Ad &amp; Promo Blocker:** Declarative ad-blocking + UI cleanup + custom keyboard shortcuts (`Shift + K` quick command search).
+### Look &amp; Themes
+- **Colors match your music:** Picks colors from the current song cover (or live music video) and themes the whole YouTube Music page automatically.
+- **Theme modes:** Switch between `Ambient`, `OLED Noir` (pure black), `Dynamic`, `Frosted` (light mode), or `Off` (default YouTube Music).
+- **UI styles:** Spicetify-inspired looks (`Bloom`, `Comfy`, `Sleek`, `Catppuccin`) with glass playlist boxes, card hover lift, compact rows, and clean rounded text (`Plus Jakarta Sans`).
+- **Block ads &amp; clutter:** Skips/blocks ads, removes "Get Music Premium" popups, and lets you hide the Cast button or Thumbs-Down button.
+- **Floating player bar:** Turns the bottom play bar into a clean rounded dock.
+
+### Big Views
+- **Full-Screen Lyrics Stage (`Shift + F`):** Album art on the left, live scrolling lyrics on the right (synced via LRCLIB, with YouTube Music's own lyrics as backup). Change lyric font, size, alignment, timing offset, or download a shareable lyric quote image.
+- **Beat-reactive backgrounds:** Make the background glow, colors, and album art pulse with the bass and energy of the song.
+- **Cinema Mode (`Shift + C`):** Shows a large rounded video/cover on top and the artist's full YouTube Music profile below it (top songs, albums, singles, videos, bio, and related artists). Open albums and play tracks right there without leaving Cinema Mode, and switch between featured artists on collab songs.
+
+### Sound &amp; Visualizers
+- **1-click sound modes:** `Slowed + Reverb`, `Nightcore`, `Concert Hall`, and `Studio Wide`.
+- **10-band equalizer:** Built-in presets (`Normal`, `Bass+`, `Clear Voice`, `Late Night`, `Party`, `Acoustic`) or custom sliders, plus song speed, voice pitch, reverb, and stereo width controls.
+- **Smart Volume Normalizer:** Boosts quiet tracks and softens loud peaks so every song plays at a steady volume.
+- **Smooth transitions &amp; DJ crossfade:** Fades gently between tracks and overlaps the end of one song into the next.
+- **Dancing beat visuals:** 4 live audio visualizers (`Glow Pulse`, `Beat Bars`, `Sound Wave`, `Spinning Rings`).
+
+### Playlists &amp; Shuffle
+- **Search inside playlists:** Filter any playlist or your `Up Next` queue instantly by song name or artist.
+- **Sort playlists:** Sort by title (A–Z / Z–A), artist, shortest/longest song, or reverse order.
+- **Find duplicates:** Spots duplicate songs in your playlist and lets you filter down to them in one click.
+- **Sidebar playlist folders:** Create colored folders in the left sidebar to group your playlists together and collapse them.
+- **True Shuffle:** Plays every loaded song in your queue in random order before repeating anything (instead of looping the same few songs).
+
+### Listening Stats &amp; Last.fm
+- **Stats page in the sidebar:** Click **Stats** right under **Upgrade** in the left menu (or inside the SuperMusic menu) to see your total listening time, today's time, play counts per song, and a 7-day bar chart.
+- **Searchable play history:** Look up songs you listened to earlier and click play to jump right back to them.
+- **Recap image download:** Export a clean PNG summary card of your top tracks and top artist anytime.
+- **Last.fm scrobbling:** Connect your Last.fm account in **Stats → Last.fm** to scrobble tracks automatically.
+
+### Floating Mini-Players &amp; Discord
+- **Browser Top Mini-Bar:** A small pill at the top-center of every browser tab (even outside YouTube Music) with play/pause, skip, like, progress bar, and scroll-wheel volume.
+- **Mini Floating Window (`Shift + I`):** Pops out a small always-on-top Picture-in-Picture player window (Chrome/Brave/Edge/Opera).
+- **Windows Desktop Pill (`SuperMusicIsland.exe`):** Optional standalone Windows app that floats on top of any app or borderless fullscreen game without stealing clicks or focus.
+- **Discord Rich Presence:** While the Windows Desktop Pill is running, it shows your current song, album art, progress bar, and clickable `Listen on YouTube Music` / `Search Lyrics` buttons on Discord.
+
+### Everyday Tools
+- **Quick Command Search (`Shift + K`):** Type to switch themes, turn on effects, or control playback without digging through menus.
+- **Sleep Timer:** Pause music after `15m`, `30m`, `45m`, `60m`, or when the current song ends (with optional slow fade-out).
+- **Notifications, Shortcuts &amp; Languages:** Optional song-change popups, custom keyboard shortcuts, a quick 4-step welcome tour, and 22 languages.
 
 ---
 
-## Compatibility
+## Easy Installation Guide
 
-- **Operating Systems:** Windows 10/11, macOS, and Linux *(the browser extension works on all three OSes; the optional `SuperMusicIsland.exe` desktop pill + Discord Rich Presence companion is Windows-only)*.
-- **Browsers:** Google Chrome, Brave, Microsoft Edge, Opera, Vivaldi, Chromium (`114+`), and Mozilla Firefox (`128+`).
+### What You Need
+- **Browser:** Chrome, Brave, Edge, Opera, Vivaldi, Chromium (`114+`), or Firefox (`128+`) on **Windows**, **macOS**, or **Linux**
+- **Node.js 18+:** [Download Node.js here](https://nodejs.org/) if you don't have it yet
 
 ---
 
-## 1. Install the Browser Extension
+### Part 1: Install the Browser Extension (2 Minutes)
 
-### Step 1: Clone &amp; Install Dependencies
+**1. Download the code**
 
-Requires **Node.js 18+** and **npm**.
+Open your terminal (or Command Prompt / PowerShell) and run:
 
 ```bash
 git clone https://github.com/madireis/SuperMusic.git
 cd SuperMusic
-npm install
 ```
 
-### Step 2: Build for Your Browser
+*(Don't use git? Click the green **Code** button at the top of this page → **Download ZIP**, then unzip it and open a terminal inside that folder.)*
+
+**2. Build the extension**
 
 ```bash
-# Chrome, Brave, Edge, Opera, Vivaldi, Chromium (.output/chrome-mv3)
+npm install
 npm run build
-
-# Mozilla Firefox 128+ (.output/firefox-mv3)
-npm run build:firefox
 ```
 
-### Step 3: Load the Extension
+*Using **Firefox** instead? Run `npm run build:firefox` instead of `npm run build`.*
 
-- **Chrome / Brave / Edge / Opera / Vivaldi / Chromium:**
-  1. Open `chrome://extensions` (or `brave://extensions`, `edge://extensions`, `opera://extensions`).
-  2. Enable **Developer mode** (top-right toggle).
-  3. Click **Load unpacked** and select `.output/chrome-mv3/`.
-  4. *(Optional)* Click **Details → Allow access to file URLs** if you want the browser HyperOS Island on local `file://` pages.
-- **Mozilla Firefox (`128+`):**
+**3. Add it to your browser**
+
+- **Chrome / Brave / Edge / Opera / Vivaldi:**
+  1. Go to `chrome://extensions` *(or `brave://extensions` / `edge://extensions` / `opera://extensions`)* in your address bar.
+  2. Turn **Developer mode** ON (top right).
+  3. Click **Load unpacked**.
+  4. Pick the `.output/chrome-mv3` folder inside `SuperMusic`.
+- **Firefox (`128+`):**
   1. Open `about:debugging#/runtime/this-firefox`.
-  2. Click **Load Temporary Add-on…** and select `.output/firefox-mv3/manifest.json`.
+  2. Click **Load Temporary Add-on…** and pick `.output/firefox-mv3/manifest.json`.
 
-Open **[music.youtube.com](https://music.youtube.com)** — SuperMusic activates automatically and launches a short 4-step welcome tour.
+**4. Open YouTube Music**
+
+Go to **[music.youtube.com](https://music.youtube.com)** — you'll see the **SuperMusic** button at the top right and a quick 4-step tour.
+
+> **Tip:** To see the Browser Top Mini-Bar on local files (`file://`), go to `chrome://extensions` → **Details** on SuperMusic → turn ON **Allow access to file URLs**.
 
 ---
 
-## 2. Install the Windows Desktop HyperOS Island *(Optional)*
+### Part 2: Windows Desktop Pill &amp; Discord Status *(Optional, Windows Only)*
 
-Floats 100% framelessly at top-center over **any Windows app or borderless fullscreen game** via Windows SMTC + CoreAudio, and powers **Discord Rich Presence**.
+Want the mini pill to float over games and show live album art on Discord?
 
-### Prerequisites
-- **Rust toolchain** ([rustup.rs](https://rustup.rs))
-- **Microsoft Edge WebView2 Runtime** (pre-installed on Windows 10/11)
-
-### Build &amp; Run
+1. Install **Rust** from [rustup.rs](https://rustup.rs/) (Microsoft WebView2 is already built into Windows 10/11).
+2. Build and run it:
 
 ```bash
 cd desktop-island
 cargo build --release
 ```
 
-`build.rs` automatically copies `vendor/WebView2Loader.dll` beside the binary. Launch:
+3. Double-click `desktop-island/target/release/SuperMusicIsland.exe` *(keep `WebView2Loader.dll` in the same folder if you move the `.exe`)*.
+4. Right-click the purple **EQ** icon in your Windows taskbar tray anytime to hide/show it, auto-hide when idle, snap back to top-center, turn Discord status on/off, or start it automatically with Windows.
 
-```text
-desktop-island/target/release/SuperMusicIsland.exe
-```
-
-*(Keep `WebView2Loader.dll` in the same folder if you move `SuperMusicIsland.exe` elsewhere.)*
-
-### System Tray Controls
-Right-click the purple **EQ** icon in the Windows notification area to:
-- **Show / Hide** the island
-- Toggle **Auto-Hide When Idle**
-- Toggle **Discord Rich Presence**
-- **Snap to Top-Center**
-- Enable **Start with Windows**
-- **Quit**
-
----
-
-## 3. Setup Integrations *(Optional)*
-
-### Discord Rich Presence (Windows Desktop Island)
-Displays **"Listening to &lt;Song Title&gt;"**, high-res album art, live progress bar, and clickable **`Listen on YouTube Music`** / **`Search Lyrics`** buttons on Discord:
-1. Open **[discord.com/developers/applications](https://discord.com/developers/applications)** → **New Application** → name it **`YouTube Music`** → copy the **Application ID**.
-2. Keep `SuperMusicIsland.exe` running.
+#### Link Discord (takes 20 seconds)
+1. Go to [discord.com/developers/applications](https://discord.com/developers/applications) → **New Application** → name it **`YouTube Music`** → copy the **Application ID**.
+2. Keep `SuperMusicIsland.exe` open.
 3. Open **SuperMusic → Tools** → paste the ID into **`Discord App Client ID`** → click **Link RPC**.
-4. Ensure **Discord → User Settings → Activity Privacy → Share your detected activities with others** is enabled.
-
-### Last.fm Scrobbling
-1. Open **SuperMusic → Stats → Last.fm** (from the left sidebar `Stats` button, in-page menu, or extension popup).
-2. Enter your Last.fm **API Key**, **Shared Secret**, **Username**, and **Password** *(used once to obtain a reusable session token; your password is never stored)* → **Sign In &amp; Save Session**.
+4. In Discord: **User Settings → Activity Privacy → Share your detected activities with others** → ON.
 
 ---
 
-## Default Keyboard Shortcuts
+## Keyboard Shortcuts
 
-All defaults use `Shift` so they never hijack Chrome/Edge menus or YouTube player hotkeys. Remap anytime under **Tools → Keyboard Shortcuts**:
+Every shortcut can be changed or turned off under **Tools → Keyboard Shortcuts**:
 
-| Shortcut | Action |
+| Shortcut | What it does |
 | --- | --- |
-| `Shift + M` | Open / close SuperMusic Menu |
-| `Shift + F` | Toggle Big Lyrics Stage |
-| `Shift + C` | Toggle Cinema Studio Mode |
-| `Shift + V` | Toggle Audio Visualizer |
-| `Shift + I` | Toggle Mini Floating Window (Document PiP) |
+| `Shift + M` | Open / close SuperMusic menu |
+| `Shift + F` | Open / close Full-Screen Lyrics Stage |
+| `Shift + C` | Toggle Cinema Mode |
+| `Shift + V` | Turn beat visuals on / off |
+| `Shift + I` | Pop out Mini Floating Window |
 | `Shift + K` | Open Quick Command Search |
-| `Shift + H` | Open Quick Welcome Tour &amp; Help |
+| `Shift + H` | Replay Welcome Tour |
 
 ---
-
-## Development Scripts
-
-```bash
-npm run dev            # Start WXT dev server with hot reload
-npm run build          # Production build (.output/chrome-mv3)
-npm run build:firefox  # Firefox MV3 build (.output/firefox-mv3)
-npm run build:edge     # Edge MV3 build (.output/edge-mv3)
-npm run build:opera    # Opera MV3 build (.output/opera-mv3)
-npm run build:all      # Build Chrome, Firefox, Edge & Opera targets
-npm run zip            # Package distributable extension zip
-npm run typecheck      # Strict TypeScript check
-npm run test           # Run Vitest unit test suite
-```
 
 ## Privacy
 
-All listening history, stats, themes, EQ presets, and folders stay strictly **on your device** (`chrome.storage.local`). Read full details in [PRIVACY.md](PRIVACY.md).
+All your stats, play history, themes, EQ settings, and playlist folders stay on your own device (`chrome.storage.local`). Nothing is tracked or sent anywhere unless you turn on synced lyrics (queries LRCLIB) or Last.fm scrobbling yourself. See [PRIVACY.md](PRIVACY.md).
