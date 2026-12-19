@@ -30,6 +30,12 @@ pub struct WebTrackMeta {
     #[serde(default)]
     pub hi_res_artwork_url: String,
     pub video_id: Option<String>,
+    #[serde(default)]
+    pub ytm_open: Option<bool>,
+    #[serde(default)]
+    pub session_active: Option<bool>,
+    #[serde(default)]
+    pub is_playing: bool,
 }
 
 fn app_dir() -> PathBuf {
@@ -53,9 +59,8 @@ pub fn save_last_web_meta(raw: &str) {
     let _ = std::fs::write(app_dir().join("last_web_meta.json"), raw);
 }
 
-pub fn load_last_web_meta() -> Option<WebTrackMeta> {
-    let raw = std::fs::read_to_string(app_dir().join("last_web_meta.json")).ok()?;
-    serde_json::from_str::<WebTrackMeta>(raw.trim()).ok()
+pub fn clear_last_web_meta() {
+    let _ = std::fs::remove_file(app_dir().join("last_web_meta.json"));
 }
 
 pub fn save_client_id_from_args() {
@@ -304,14 +309,6 @@ pub fn spawn_discord_worker(
     discord_enabled: Arc<AtomicBool>,
     web_meta: Arc<Mutex<Option<WebTrackMeta>>>,
 ) -> Sender<MediaSnapshot> {
-    if let Some(cached) = load_last_web_meta() {
-        if let Ok(mut g) = web_meta.lock() {
-            if g.is_none() {
-                *g = Some(cached);
-            }
-        }
-    }
-
     let (tx, rx): (Sender<MediaSnapshot>, Receiver<MediaSnapshot>) = mpsc::channel();
 
     thread::spawn(move || {

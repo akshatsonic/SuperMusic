@@ -211,7 +211,7 @@ unsafe fn show_context_menu(hwnd: HWND) {
                 c.discord_rpc.load(Ordering::Relaxed),
             )
         })
-        .unwrap_or((true, false, true));
+        .unwrap_or((false, true, true));
     let is_autostart = autostart::is_enabled();
 
     let lbl_toggle = to_wide(if is_visible {
@@ -219,7 +219,7 @@ unsafe fn show_context_menu(hwnd: HWND) {
     } else {
         "Show HyperOS Island"
     });
-    let lbl_autohide = to_wide("Auto-Hide When Idle");
+    let lbl_autohide = to_wide("Hide When YTM Closed");
     let lbl_discord = to_wide("Discord Rich Presence");
     let lbl_recenter = to_wide("Snap to Top-Center");
     let lbl_autostart = to_wide("Start with Windows");

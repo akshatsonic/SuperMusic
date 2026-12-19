@@ -12,6 +12,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use tao::dpi::{LogicalPosition, LogicalSize};
@@ -415,10 +416,19 @@ fn spawn_web_meta_bridge(
                 let body_bytes = &raw[hend..];
                 let body_str = String::from_utf8_lossy(body_bytes);
                 if let Ok(meta) = serde_json::from_str::<discord::WebTrackMeta>(body_str.trim()) {
-                    discord::save_last_web_meta(&body_str);
+                    let is_closed =
+                        meta.ytm_open == Some(false) || meta.session_active == Some(false);
+                    if is_closed {
+                        discord::clear_last_web_meta();
+                    } else {
+                        discord::save_last_web_meta(&body_str);
+                    }
                     let _ = std::fs::write(
                         &bridge_log,
-                        format!("Received: {} ({:?})", meta.title, meta.video_id),
+                        format!(
+                            "Received: {} ({:?}, ytm={:?}, active={:?})",
+                            meta.title, meta.video_id, meta.ytm_open, meta.session_active
+                        ),
                     );
                     if let Ok(mut guard) = web_meta.lock() {
                         *guard = Some(meta);
@@ -467,7 +477,7 @@ fn main() {
         .with_skip_taskbar(true)
         .with_resizable(false)
         .with_focused(false)
-        .with_visible(true)
+        .with_visible(false)
         .with_inner_size(LogicalSize::new(COMPACT_W, COMPACT_H))
         .with_position(LogicalPosition::new(0.0, 0.0))
         .build(&event_loop)
@@ -490,19 +500,21 @@ fn main() {
         .build(&window)
         .expect("Failed to initialize WebView2");
 
-    set_window_visible_noactivate(hwnd, &webview, true);
+    set_window_visible_noactivate(hwnd, &webview, false);
 
     let cmd_tx = smtc::spawn_smtc_worker(move |snap| {
         let _ = proxy_smtc.send_event(UserEvent::MediaUpdate(snap));
     });
 
-    let visible_flag = Arc::new(AtomicBool::new(true));
-    let auto_hide_flag = Arc::new(AtomicBool::new(false));
+    let visible_flag = Arc::new(AtomicBool::new(false));
+    let auto_hide_flag = Arc::new(AtomicBool::new(true));
     let discord_flag = Arc::new(AtomicBool::new(true));
     let web_meta = Arc::new(Mutex::new(None));
     spawn_web_meta_bridge(Arc::clone(&web_meta), proxy_meta);
     let discord_tx = discord::spawn_discord_worker(Arc::clone(&discord_flag), Arc::clone(&web_meta));
     let mut manually_hidden = false;
+    let mut ytm_session_live = false;
+    let mut inactive_since: Option<Instant> = None;
     let mut custom_position = false;
     let mut is_expanded = false;
     let mut hud_open = false;
@@ -528,14 +540,27 @@ fn main() {
         },
     );
 
+    let compute_should_show = |manually_hidden: bool,
+                               auto_hide: bool,
+                               ytm_live: bool,
+                               snap_active: bool|
+     -> bool { !manually_hidden && (!auto_hide || (ytm_live && snap_active)) };
+
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
 
         match event {
             Event::UserEvent(UserEvent::MediaUpdate(mut snap)) => {
+                if snap.active {
+                    inactive_since = None;
+                } else if ytm_session_live && inactive_since.is_none() {
+                    inactive_since = Some(Instant::now());
+                }
+
                 snap.artwork_url = matching_web_artwork_url(&snap, &web_meta);
+                let auto_hide = auto_hide_flag.load(Ordering::Relaxed);
                 let should_show =
-                    !manually_hidden && (!auto_hide_flag.load(Ordering::Relaxed) || snap.active);
+                    compute_should_show(manually_hidden, auto_hide, ytm_session_live, snap.active);
                 let currently_visible = visible_flag.load(Ordering::Relaxed);
                 if should_show != currently_visible {
                     set_window_visible_noactivate(hwnd, &webview, should_show);
@@ -547,16 +572,76 @@ fn main() {
                 }
 
                 push_snapshot(&webview, &snap);
-                let _ = discord_tx.send(snap.clone());
+                let discord_snap = if !auto_hide || ytm_session_live {
+                    snap.clone()
+                } else {
+                    MediaSnapshot::default()
+                };
+                let _ = discord_tx.send(discord_snap);
                 last_snapshot = Some(snap);
             }
 
             Event::UserEvent(UserEvent::WebMetaUpdated) => {
+                let meta_opt = web_meta.lock().ok().and_then(|g| g.clone());
+                let explicit_closed = meta_opt
+                    .as_ref()
+                    .map(|m| m.ytm_open == Some(false) || m.session_active == Some(false))
+                    .unwrap_or(false);
+                let explicit_live = meta_opt
+                    .as_ref()
+                    .map(|m| {
+                        m.ytm_open == Some(true)
+                            && (m.session_active == Some(true) || m.is_playing)
+                    })
+                    .unwrap_or(false);
+
+                if explicit_closed {
+                    ytm_session_live = false;
+                    manually_hidden = false;
+                    inactive_since = None;
+                    is_expanded = false;
+                    hud_open = false;
+                    if let Ok(mut guard) = web_meta.lock() {
+                        *guard = None;
+                    }
+                    discord::clear_last_web_meta();
+                    let _ = discord_tx.send(MediaSnapshot::default());
+                    let closed_snap = MediaSnapshot::default();
+                    push_snapshot(&webview, &closed_snap);
+                    last_snapshot = Some(closed_snap);
+                } else if explicit_live {
+                    if !ytm_session_live {
+                        manually_hidden = false;
+                    }
+                    ytm_session_live = true;
+                }
+
+                let snap_active = last_snapshot.as_ref().map(|s| s.active).unwrap_or(false);
+                let auto_hide = auto_hide_flag.load(Ordering::Relaxed);
+                let should_show = compute_should_show(
+                    manually_hidden,
+                    auto_hide,
+                    ytm_session_live,
+                    snap_active,
+                );
+                let currently_visible = visible_flag.load(Ordering::Relaxed);
+                if should_show != currently_visible {
+                    set_window_visible_noactivate(hwnd, &webview, should_show);
+                    visible_flag.store(should_show, Ordering::Relaxed);
+                    if should_show && !custom_position {
+                        let (w, h) = current_size(is_expanded, hud_open);
+                        snap_window_top_center(hwnd, w, h, window.scale_factor());
+                    }
+                }
+
                 if let Some(ref mut snap) = last_snapshot {
                     let next_url = matching_web_artwork_url(snap, &web_meta);
                     if next_url != snap.artwork_url {
                         snap.artwork_url = next_url;
                         push_snapshot(&webview, snap);
+                    }
+                    if explicit_live {
+                        let _ = discord_tx.send(snap.clone());
                     }
                 }
             }
@@ -638,7 +723,8 @@ fn main() {
                     let next = !auto_hide_flag.load(Ordering::Relaxed);
                     auto_hide_flag.store(next, Ordering::Relaxed);
                     let is_active = last_snapshot.as_ref().map(|s| s.active).unwrap_or(false);
-                    let should_show = !manually_hidden && (!next || is_active);
+                    let should_show =
+                        compute_should_show(manually_hidden, next, ytm_session_live, is_active);
                     set_window_visible_noactivate(hwnd, &webview, should_show);
                     visible_flag.store(should_show, Ordering::Relaxed);
                 }
@@ -675,6 +761,33 @@ fn main() {
             }
 
             _ => {}
+        }
+
+        if let Some(since) = inactive_since {
+            if *control_flow != ControlFlow::Exit {
+                let deadline = since + Duration::from_secs(3);
+                if Instant::now() >= deadline {
+                    inactive_since = None;
+                    ytm_session_live = false;
+                    manually_hidden = false;
+                    is_expanded = false;
+                    hud_open = false;
+                    if let Ok(mut guard) = web_meta.lock() {
+                        *guard = None;
+                    }
+                    discord::clear_last_web_meta();
+                    let _ = discord_tx.send(MediaSnapshot::default());
+                    let auto_hide = auto_hide_flag.load(Ordering::Relaxed);
+                    let should_show =
+                        compute_should_show(manually_hidden, auto_hide, false, false);
+                    if should_show != visible_flag.load(Ordering::Relaxed) {
+                        set_window_visible_noactivate(hwnd, &webview, should_show);
+                        visible_flag.store(should_show, Ordering::Relaxed);
+                    }
+                } else {
+                    *control_flow = ControlFlow::WaitUntil(deadline);
+                }
+            }
         }
     });
 }

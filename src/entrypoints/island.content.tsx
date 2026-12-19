@@ -444,6 +444,7 @@ function HyperIslandApp() {
   const [enabled, setEnabled] = useState(DEFAULT_SETTINGS.polish.hyperIsland);
   const [nowPlaying, setNowPlaying] =
     useState<NowPlayingState>(DEFAULT_NOW_PLAYING);
+  const [sessionActive, setSessionActive] = useState(false);
   const [palette, setPalette] = useState<ExtractedPalette>(DEFAULT_PALETTE);
   const [expanded, setExpanded] = useState(false);
   const [pinned, setPinned] = useState(false);
@@ -499,7 +500,12 @@ function HyperIslandApp() {
     if (typeof chrome === 'undefined' || !chrome.storage?.local) return;
 
     chrome.storage.local.get(
-      [STORAGE_KEYS.SETTINGS, STORAGE_KEYS.NOW_PLAYING, STORAGE_KEYS.PALETTE],
+      [
+        STORAGE_KEYS.SETTINGS,
+        STORAGE_KEYS.NOW_PLAYING,
+        STORAGE_KEYS.PALETTE,
+        STORAGE_KEYS.ISLAND_ACTIVE,
+      ],
       (res) => {
         if (res[STORAGE_KEYS.SETTINGS]) {
           const merged = mergeSettings(
@@ -512,6 +518,9 @@ function HyperIslandApp() {
           const np = res[STORAGE_KEYS.NOW_PLAYING] as NowPlayingState;
           setNowPlaying(np);
           setDisplayTime(computeLiveTime(np));
+        }
+        if (res[STORAGE_KEYS.ISLAND_ACTIVE] !== undefined) {
+          setSessionActive(Boolean(res[STORAGE_KEYS.ISLAND_ACTIVE]));
         }
         if (res[STORAGE_KEYS.PALETTE]) {
           setPalette(res[STORAGE_KEYS.PALETTE] as ExtractedPalette);
@@ -538,6 +547,15 @@ function HyperIslandApp() {
         const np = npc.newValue as NowPlayingState;
         setNowPlaying(np);
         setDisplayTime(computeLiveTime(np));
+      }
+      const iac = changes[STORAGE_KEYS.ISLAND_ACTIVE];
+      if (iac !== undefined) {
+        const nextActive = Boolean(iac.newValue);
+        setSessionActive(nextActive);
+        if (!nextActive) {
+          setExpanded(false);
+          setDismissed(false);
+        }
       }
       const pc = changes[STORAGE_KEYS.PALETTE];
       if (pc?.newValue) {
@@ -607,7 +625,7 @@ function HyperIslandApp() {
     Boolean(nowPlaying.title) &&
     nowPlaying.title.toLowerCase() !== 'ready for music';
 
-  if (!enabled || dismissed || !hasTrack) return null;
+  if (!enabled || dismissed || !hasTrack || !sessionActive) return null;
 
   const isMono = palette.vibrant.c < 0.03;
   const accentCss = oklchToCss(

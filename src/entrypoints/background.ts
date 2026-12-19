@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS } from '../shared/defaults';
+import { DEFAULT_NOW_PLAYING, DEFAULT_SETTINGS } from '../shared/defaults';
 import { cleanTrackTitle } from '../lib/lyrics/lrcParser';
 import {
   type LrcRedSearchHit,
@@ -10,6 +10,7 @@ import type {
   FetchImageResponse,
   FetchLyricsResponse,
   LrcRedFetchPayload,
+  NowPlayingState,
   PlayerCommand,
   RuntimeMessage,
 } from '../shared/types';
@@ -349,10 +350,87 @@ function postNowPlayingToIsland(payload: unknown): void {
   }).catch(() => {});
 }
 
+function hasRealTrackTitle(title?: string): boolean {
+  const clean = title?.trim().toLowerCase() ?? '';
+  return clean.length > 0 && clean !== 'ready for music';
+}
+
+function isYtmTabUrl(url?: string): boolean {
+  return Boolean(url && url.startsWith('https://music.youtube.com/'));
+}
+
+async function syncYtmSessionAndBridge(options?: {
+  candidateMeta?: NowPlayingState;
+  excludedTabId?: number;
+  forceYtmOpen?: boolean;
+}): Promise<void> {
+  let ytmTabs: chrome.tabs.Tab[] = [];
+  try {
+    ytmTabs = await chrome.tabs.query({ url: 'https://music.youtube.com/*' });
+  } catch {
+    ytmTabs = [];
+  }
+
+  if (options?.excludedTabId !== undefined) {
+    ytmTabs = ytmTabs.filter((t) => t.id !== options.excludedTabId);
+  }
+
+  const ytmOpen = Boolean(options?.forceYtmOpen) || ytmTabs.length > 0;
+  const stored = await chrome.storage.local
+    .get([STORAGE_KEYS.NOW_PLAYING, STORAGE_KEYS.ISLAND_ACTIVE])
+    .catch(() => ({} as Record<string, unknown>));
+
+  const prevActive = Boolean(stored[STORAGE_KEYS.ISLAND_ACTIVE]);
+  const prevNp = stored[STORAGE_KEYS.NOW_PLAYING] as NowPlayingState | undefined;
+
+  if (!ytmOpen) {
+    if (prevActive || hasRealTrackTitle(prevNp?.title)) {
+      await chrome.storage.local
+        .set({
+          [STORAGE_KEYS.ISLAND_ACTIVE]: false,
+          [STORAGE_KEYS.NOW_PLAYING]: DEFAULT_NOW_PLAYING,
+        })
+        .catch(() => {});
+    }
+    postNowPlayingToIsland({
+      ...DEFAULT_NOW_PLAYING,
+      ytmOpen: false,
+      sessionActive: false,
+    });
+    return;
+  }
+
+  const np = options?.candidateMeta ?? prevNp;
+  const hasTrack = hasRealTrackTitle(np?.title);
+  const sessionActive =
+    hasTrack && (Boolean(np?.isPlaying) || prevActive);
+
+  if (sessionActive !== prevActive) {
+    await chrome.storage.local
+      .set({ [STORAGE_KEYS.ISLAND_ACTIVE]: sessionActive })
+      .catch(() => {});
+  }
+
+  if (np && hasTrack) {
+    postNowPlayingToIsland({
+      ...np,
+      ytmOpen: true,
+      sessionActive,
+    });
+  } else {
+    postNowPlayingToIsland({
+      ...DEFAULT_NOW_PLAYING,
+      ytmOpen: true,
+      sessionActive: false,
+    });
+  }
+}
+
 export default defineBackground(() => {
   // Inject HyperOS Top Island into all already-open tabs & open Welcome guide on fresh install
   chrome.runtime.onInstalled.addListener((details) => {
     void injectIslandIntoAllOpenTabs();
+    void syncYtmSessionAndBridge();
     if (details.reason === 'install') {
       try {
         const welcomeUrl = chrome.runtime.getURL('/welcome.html');
@@ -364,6 +442,7 @@ export default defineBackground(() => {
   });
   chrome.runtime.onStartup.addListener(() => {
     void injectIslandIntoAllOpenTabs();
+    void syncYtmSessionAndBridge();
   });
   chrome.tabs.onActivated.addListener(({ tabId }) => {
     void chrome.tabs
@@ -371,26 +450,34 @@ export default defineBackground(() => {
       .then((tab) => injectIslandIntoTab(tabId, tab.url))
       .catch(() => {});
   });
+  chrome.tabs.onRemoved.addListener((tabId) => {
+    void syncYtmSessionAndBridge({ excludedTabId: tabId });
+  });
+  chrome.tabs.onUpdated.addListener((_tabId, changeInfo) => {
+    if (changeInfo.url !== undefined) {
+      void syncYtmSessionAndBridge();
+    }
+  });
   void injectIslandIntoAllOpenTabs();
+  void syncYtmSessionAndBridge();
 
-  // Sync MV3 declarativeNetRequest adblock ruleset & push initial nowPlaying to Discord bridge
-  chrome.storage.local.get([STORAGE_KEYS.SETTINGS, STORAGE_KEYS.NOW_PLAYING], (res) => {
+  // Sync MV3 declarativeNetRequest adblock ruleset & push initial nowPlaying to bridge
+  chrome.storage.local.get([STORAGE_KEYS.SETTINGS], (res) => {
     const raw = res[STORAGE_KEYS.SETTINGS] as
       | { polish?: { adBlocker?: boolean } }
       | undefined;
     const enabled = raw?.polish?.adBlocker ?? DEFAULT_SETTINGS.polish.adBlocker;
     void syncAdBlockRuleset(enabled);
-
-    if (res[STORAGE_KEYS.NOW_PLAYING]) {
-      postNowPlayingToIsland(res[STORAGE_KEYS.NOW_PLAYING]);
-    }
   });
 
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName !== 'local') return;
     const nowPlayingChange = changes[STORAGE_KEYS.NOW_PLAYING];
     if (nowPlayingChange?.newValue) {
-      postNowPlayingToIsland(nowPlayingChange.newValue);
+      const nextNp = nowPlayingChange.newValue as NowPlayingState;
+      if (hasRealTrackTitle(nextNp.title)) {
+        void syncYtmSessionAndBridge({ candidateMeta: nextNp });
+      }
     }
     const change = changes[STORAGE_KEYS.SETTINGS];
     if (!change) return;
@@ -423,7 +510,10 @@ export default defineBackground(() => {
 
       switch (message.type) {
         case 'SYNC_ISLAND_META': {
-          postNowPlayingToIsland(message.nowPlaying);
+          void syncYtmSessionAndBridge({
+            candidateMeta: message.nowPlaying,
+            forceYtmOpen: isYtmTabUrl(sender.tab?.url),
+          });
           return false;
         }
 

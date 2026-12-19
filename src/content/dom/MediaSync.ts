@@ -193,7 +193,10 @@ export class MediaSync {
       );
     }
 
-    if (isPlaying && Date.now() - this.lastIslandBridgePush > 8000) {
+    if (
+      (isPlaying && Date.now() - this.lastIslandBridgePush > 4000) ||
+      (prev.isPlaying !== isPlaying && prev.title && prev.title.toLowerCase() !== 'ready for music')
+    ) {
       this.lastIslandBridgePush = Date.now();
       void sendRuntimeMessage({
         type: 'SYNC_ISLAND_META',

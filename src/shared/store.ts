@@ -37,6 +37,7 @@ export const STORAGE_KEYS = {
   SETTINGS: 'sm_settings',
   PALETTE: 'sm_palette',
   NOW_PLAYING: 'sm_now_playing',
+  ISLAND_ACTIVE: 'sm_island_active',
   STATS: 'sm_stats',
   PLAYLIST_FOLDERS: 'sm_playlist_folders',
   LYRICS_CACHE: 'sm_lyrics_cache_v2',

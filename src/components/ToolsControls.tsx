@@ -83,6 +83,10 @@ export function ToolsControls() {
               type="button"
               onClick={() => {
                 window.open('supermusic-island://show', '_self');
+                void sendRuntimeMessage({ type: 'SYNC_ISLAND_META', nowPlaying });
+                window.setTimeout(() => {
+                  void sendRuntimeMessage({ type: 'SYNC_ISLAND_META', nowPlaying });
+                }, 1500);
               }}
               className="flex w-full items-center justify-center gap-2 rounded-lg border border-violet-400/30 bg-violet-500/20 py-1.5 text-[11px] font-semibold text-violet-100 transition hover:bg-violet-500/30"
             >

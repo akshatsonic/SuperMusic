@@ -1336,6 +1336,16 @@ export function OverlayApp() {
                           className="sm-action-btn"
                           onClick={() => {
                             window.location.href = 'supermusic-island://show';
+                            void sendRuntimeMessage({
+                              type: 'SYNC_ISLAND_META',
+                              nowPlaying,
+                            });
+                            window.setTimeout(() => {
+                              void sendRuntimeMessage({
+                                type: 'SYNC_ISLAND_META',
+                                nowPlaying,
+                              });
+                            }, 1500);
                           }}
                         >
                           <Monitor size={14} />
