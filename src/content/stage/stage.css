@@ -604,6 +604,49 @@
   line-height: 1.46;
 }
 
+.sm-lyric-line--rtl {
+  text-align: right;
+  transform-origin: right center;
+}
+
+.sm-lyric-line--rtl.sm-lyric-line--center {
+  text-align: center;
+  transform-origin: center center;
+}
+
+.sm-lyric-line--active .sm-lyric-word {
+  display: inline-block;
+  color: transparent;
+  background-clip: text;
+  -webkit-background-clip: text;
+  background-image: linear-gradient(
+    90deg,
+    #ffffff 0%,
+    #ffffff var(--sm-word-p, 0%),
+    rgb(255 255 255 / 0.36) calc(var(--sm-word-p, 0%) + 8%),
+    rgb(255 255 255 / 0.36) 100%
+  );
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 180ms ease;
+  will-change: transform;
+}
+
+.sm-lyric-line--active.sm-lyric-line--rtl .sm-lyric-word {
+  background-image: linear-gradient(
+    270deg,
+    #ffffff 0%,
+    #ffffff var(--sm-word-p, 0%),
+    rgb(255 255 255 / 0.36) calc(var(--sm-word-p, 0%) + 8%),
+    rgb(255 255 255 / 0.36) 100%
+  );
+}
+
+.sm-lyric-line--active .sm-lyric-word[data-word-active='1'] {
+  transform: translateY(-1px);
+  filter: drop-shadow(0 0 12px rgb(255 255 255 / 0.35));
+}
+
 .sm-lyrics-resync-btn {
   position: absolute;
   right: 16px;

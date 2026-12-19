@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   Film,
@@ -32,6 +32,7 @@ import {
   makeLyricsTrackKey,
   stepCriticallyDampedSpring,
 } from '../../lib/lyrics/lrcParser';
+import { isRtlLyricText } from '../../lib/lyrics/lrcRedParser';
 import { VIBE_PRESETS } from '../../shared/defaults';
 import { getShortcutHint } from '../../shared/keybinds';
 import { useSuperMusicStore } from '../../shared/store';
@@ -655,18 +656,47 @@ export function MaximizedStage() {
           }
 
           const curLyrics = matchedLyricsRef.current;
+          const lyricTime = Math.max(0, effectiveTime + lyricOffsetRef.current);
           const nextIdx =
             curLyrics?.synced && curLyrics.lines.length > 0
-              ? findActiveLyricIndex(
-                  curLyrics.lines,
-                  Math.max(0, effectiveTime + lyricOffsetRef.current),
-                  0.14
-                )
+              ? findActiveLyricIndex(curLyrics.lines, lyricTime, 0.14)
               : -1;
 
           if (nextIdx !== activeIndexRef.current) {
+            const prevEl = lineRefsMap.current.get(activeIndexRef.current);
+            if (prevEl) {
+              prevEl.querySelectorAll<HTMLElement>('.sm-lyric-word').forEach((w) => {
+                w.style.removeProperty('--sm-word-p');
+                w.removeAttribute('data-word-active');
+              });
+            }
             activeIndexRef.current = nextIdx;
             setActiveIndex(nextIdx);
+          }
+
+          if (nextIdx >= 0) {
+            const activeEl = lineRefsMap.current.get(nextIdx);
+            const wordEls = activeEl?.querySelectorAll<HTMLElement>('.sm-lyric-word');
+            if (wordEls && wordEls.length > 0) {
+              wordEls.forEach((w) => {
+                const begin = Number(w.dataset.begin);
+                const end = Number(w.dataset.end);
+                if (!Number.isFinite(begin)) return;
+                const dur = Number.isFinite(end) ? end - begin : 0;
+                const p =
+                  dur <= 0.01
+                    ? lyricTime >= begin
+                      ? 1
+                      : 0
+                    : Math.max(0, Math.min(1, (lyricTime - begin) / dur));
+                w.style.setProperty('--sm-word-p', `${(p * 100).toFixed(1)}%`);
+                if (p > 0.001 && p < 0.999) {
+                  w.setAttribute('data-word-active', '1');
+                } else {
+                  w.removeAttribute('data-word-active');
+                }
+              });
+            }
           }
 
           pushUiClock(effectiveTime, rawDur, vol, false);
@@ -1095,10 +1125,17 @@ export function MaximizedStage() {
                 {matchedLyrics && matchedLyrics.lines.length > 0 && (
                   <div className="sm-lyrics-source">
                     <span>
-                      {matchedLyrics.synced ? 'Synced' : 'Plain'} •{' '}
-                      {matchedLyrics.source === 'lrclib'
-                        ? 'LRCLIB'
-                        : 'YouTube Music'}
+                      {matchedLyrics.source === 'lrcred'
+                        ? matchedLyrics.lines.some((l) =>
+                            Boolean(l.words?.length)
+                          )
+                          ? 'Word Synced • lrc.red'
+                          : 'Synced • lrc.red'
+                        : `${matchedLyrics.synced ? 'Synced' : 'Plain'} • ${
+                            matchedLyrics.source === 'lrclib'
+                              ? 'LRCLIB'
+                              : 'YouTube Music'
+                          }`}
                     </span>
                   </div>
                 )}
@@ -1159,6 +1196,7 @@ export function MaximizedStage() {
                         const isPast = syncedReady && idx < activeIndex;
                         const isFuture = syncedReady && idx > activeIndex;
                         const isFutureBlur = isFuture && stg.blurInactiveLyrics;
+                        const isRtl = isRtlLyricText(line.text);
 
                         return (
                           <button
@@ -1168,6 +1206,7 @@ export function MaximizedStage() {
                               else lineRefsMap.current.delete(idx);
                             }}
                             type="button"
+                            dir={isRtl ? 'rtl' : undefined}
                             onClick={(e) => {
                               if (e.shiftKey) {
                                 openShareCard(
@@ -1222,11 +1261,28 @@ export function MaximizedStage() {
                               isActive && stg.lyricGlow
                                 ? 'sm-lyric-line--glow'
                                 : '',
+                              isRtl ? 'sm-lyric-line--rtl' : '',
                             ]
                               .filter(Boolean)
                               .join(' ')}
                           >
-                            {line.text}
+                            {line.words && line.words.length > 0
+                              ? line.words.map((word, wIdx) => (
+                                  <Fragment key={wIdx}>
+                                    <span
+                                      className="sm-lyric-word"
+                                      data-begin={word.timeSec}
+                                      data-end={word.endSec}
+                                    >
+                                      {word.text}
+                                    </span>
+                                    {!word.joinNext &&
+                                    wIdx < line.words!.length - 1
+                                      ? ' '
+                                      : null}
+                                  </Fragment>
+                                ))
+                              : line.text}
                           </button>
                         );
                       })}

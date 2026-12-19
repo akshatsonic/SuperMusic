@@ -37,6 +37,7 @@ export class LyricsService {
   private lastLoadedVideoId: string | null = null;
   private prevTrackVideoId: string | null = null;
   private retriedLateVideoIdForKey = '';
+  private bypassNextCache = false;
   private lastDomRecord: ScrapedDomRecord | null = null;
   private unsubStore: (() => void) | null = null;
   private destroyed = false;
@@ -54,6 +55,7 @@ export class LyricsService {
 
       if (state.lyricsRetryNonce !== prevState.lyricsRetryNonce && currKey) {
         this.lastTrackKey = '';
+        this.bypassNextCache = true;
         this.retriedLateVideoIdForKey = currKey;
         const store = useSuperMusicStore.getState();
         store.setLyrics(null);
@@ -242,16 +244,49 @@ export class LyricsService {
     return vid ?? null;
   }
 
-  private parseLrcLibResponse(
+  private parseBackendLyricsResponse(
     trackKey: string,
     response: FetchLyricsResponse | undefined
-  ): { synced: LyricsData | null; plain: LyricsData | null } {
+  ): {
+    wordSynced: LyricsData | null;
+    lrcRedSynced: LyricsData | null;
+    synced: LyricsData | null;
+    plain: LyricsData | null;
+  } {
     if (!response?.ok) {
-      return { synced: null, plain: null };
+      return {
+        wordSynced: null,
+        lrcRedSynced: null,
+        synced: null,
+        plain: null,
+      };
     }
 
+    const now = Date.now();
+    let wordSynced: LyricsData | null = null;
+    let lrcRedSynced: LyricsData | null = null;
     let synced: LyricsData | null = null;
     let plain: LyricsData | null = null;
+
+    if (response.lrcRed && response.lrcRed.lines.length > 0) {
+      if (response.lrcRed.wordSynced) {
+        wordSynced = {
+          trackKey,
+          synced: true,
+          lines: response.lrcRed.lines,
+          source: 'lrcred',
+          fetchedAt: now,
+        };
+      } else {
+        lrcRedSynced = {
+          trackKey,
+          synced: true,
+          lines: response.lrcRed.lines,
+          source: 'lrcred',
+          fetchedAt: now,
+        };
+      }
+    }
 
     if (response.syncedLyrics) {
       const lines = parseLrc(response.syncedLyrics);
@@ -261,7 +296,7 @@ export class LyricsService {
           synced: true,
           lines,
           source: 'lrclib',
-          fetchedAt: Date.now(),
+          fetchedAt: now,
         };
       }
     }
@@ -273,12 +308,12 @@ export class LyricsService {
           synced: false,
           lines,
           source: 'lrclib',
-          fetchedAt: Date.now(),
+          fetchedAt: now,
         };
       }
     }
 
-    return { synced, plain };
+    return { wordSynced, lrcRedSynced, synced, plain };
   }
 
   private async loadForCurrentTrack(): Promise<void> {
@@ -306,8 +341,11 @@ export class LyricsService {
     store.setLyricsLoading(true);
     this.armWatchdog(seq);
 
+    const skipCache = this.bypassNextCache;
+    this.bypassNextCache = false;
+
     try {
-      const cached = await this.readCache(trackKey);
+      const cached = skipCache ? null : await this.readCache(trackKey);
       if (!this.isCurrentRequest(trackKey, seq)) return;
 
       if (cached && cached.lines.length > 0) {
@@ -315,8 +353,8 @@ export class LyricsService {
         return;
       }
 
-      // Fetch LRCLIB and YouTube Music native lyrics in parallel so slow/blocked
-      // external requests never stall YouTube Music's own instant same-origin lyrics.
+      // Fetch lrc.red + LRCLIB (via background) and YTM native lyrics in parallel
+      // so slow external requests never stall instant same-origin YTM lyrics.
       const lrcPromise = sendRuntimeMessage<FetchLyricsResponse>(
         {
           type: 'FETCH_LYRICS',
@@ -347,10 +385,15 @@ export class LyricsService {
 
       if (!this.isCurrentRequest(trackKey, seq)) return;
 
-      const lrcParsed =
+      const parsed =
         lrcSettled.status === 'fulfilled'
-          ? this.parseLrcLibResponse(trackKey, lrcSettled.value)
-          : { synced: null, plain: null };
+          ? this.parseBackendLyricsResponse(trackKey, lrcSettled.value)
+          : {
+              wordSynced: null,
+              lrcRedSynced: null,
+              synced: null,
+              plain: null,
+            };
 
       const ytmValue =
         ytmSettled.status === 'fulfilled'
@@ -369,9 +412,11 @@ export class LyricsService {
           : null;
 
       let result: LyricsData | null =
-        lrcParsed.synced ??
+        parsed.wordSynced ??
+        parsed.synced ??
+        parsed.lrcRedSynced ??
         (ytmLyrics?.synced ? ytmLyrics : null) ??
-        lrcParsed.plain ??
+        parsed.plain ??
         ytmLyrics;
 
       // Strict DOM fallback ONLY if no online/Innertube source succeeded and YTM wasn't definitively absent

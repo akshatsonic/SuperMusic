@@ -48,6 +48,7 @@ export default defineConfig({
       'https://*.googleusercontent.com/*',
       'https://i.ytimg.com/*',
       'https://lrclib.net/*',
+      'https://lrc.red/*',
       'http://*/*',
       'https://*/*',
     ],

@@ -1,8 +1,15 @@
 import { DEFAULT_SETTINGS } from '../shared/defaults';
+import { cleanTrackTitle } from '../lib/lyrics/lrcParser';
+import {
+  type LrcRedSearchHit,
+  parseLrcRedSongJson,
+  pickBestLrcRedHit,
+} from '../lib/lyrics/lrcRedParser';
 import { STORAGE_KEYS } from '../shared/store';
 import type {
   FetchImageResponse,
   FetchLyricsResponse,
+  LrcRedFetchPayload,
   PlayerCommand,
   RuntimeMessage,
 } from '../shared/types';
@@ -158,6 +165,135 @@ async function queryLrcLib(
       error: err instanceof Error ? err.message : 'Lyrics fetch failed',
     };
   }
+}
+
+async function queryLrcRed(
+  title: string,
+  artist: string,
+  album: string,
+  duration: number
+): Promise<LrcRedFetchPayload | null> {
+  const cleanedTitle = cleanTrackTitle(title);
+  const cleanedArtist = artist.replace(/\s*-\s*topic$/i, '').trim();
+  if (!cleanedTitle || !cleanedArtist) return null;
+
+  const headers = {
+    Accept: 'application/json',
+  };
+
+  try {
+    const matchParams = new URLSearchParams({
+      track: cleanedTitle,
+      artist: cleanedArtist,
+    });
+    if (album) matchParams.set('album', album);
+    if (duration > 0) matchParams.set('duration', String(Math.round(duration)));
+
+    let bestHit: LrcRedSearchHit | null = null;
+    try {
+      const matchRes = await fetchWithTimeout(
+        `https://lrc.red/match.json?${matchParams.toString()}`,
+        { headers },
+        2500
+      );
+      if (matchRes.ok) {
+        const payload = (await matchRes.json()) as { hits?: LrcRedSearchHit[] };
+        if (Array.isArray(payload?.hits)) {
+          bestHit = pickBestLrcRedHit(
+            payload.hits,
+            cleanedTitle,
+            cleanedArtist,
+            duration
+          );
+        }
+      }
+    } catch {
+      // Fall through to search endpoint on match timeout/network failure
+    }
+
+    if (!bestHit?.isrc) {
+      const searchParams = new URLSearchParams({
+        q: `${cleanedTitle} ${cleanedArtist}`,
+      });
+      const searchRes = await fetchWithTimeout(
+        `https://lrc.red/search.json?${searchParams.toString()}`,
+        { headers },
+        2500
+      );
+      if (searchRes.ok) {
+        const payload = (await searchRes.json()) as {
+          hits?: LrcRedSearchHit[];
+        };
+        if (Array.isArray(payload?.hits)) {
+          bestHit = pickBestLrcRedHit(
+            payload.hits,
+            cleanedTitle,
+            cleanedArtist,
+            duration
+          );
+        }
+      }
+    }
+
+    if (!bestHit?.isrc) return null;
+
+    const songRes = await fetchWithTimeout(
+      `https://lrc.red/s/${encodeURIComponent(bestHit.isrc)}.song.json`,
+      { headers },
+      2800
+    );
+    if (!songRes.ok) return null;
+
+    const songJson = (await songRes.json()) as unknown;
+    return parseLrcRedSongJson(songJson);
+  } catch {
+    return null;
+  }
+}
+
+async function fetchCombinedLyrics(
+  title: string,
+  artist: string,
+  album: string,
+  duration: number
+): Promise<FetchLyricsResponse> {
+  const cappedLrcRed = new Promise<LrcRedFetchPayload | null>((resolve) => {
+    const timerId = setTimeout(() => resolve(null), 4300);
+    void queryLrcRed(title, artist, album, duration)
+      .then((res) => {
+        clearTimeout(timerId);
+        resolve(res);
+      })
+      .catch(() => {
+        clearTimeout(timerId);
+        resolve(null);
+      });
+  });
+
+  const [lrcLibSettled, lrcRedSettled] = await Promise.allSettled([
+    queryLrcLib(title, artist, album, duration),
+    cappedLrcRed,
+  ]);
+
+  const lrcLibRes: FetchLyricsResponse =
+    lrcLibSettled.status === 'fulfilled'
+      ? lrcLibSettled.value
+      : { ok: false, error: 'LRCLIB request failed' };
+  const lrcRed =
+    lrcRedSettled.status === 'fulfilled' ? lrcRedSettled.value : null;
+
+  if (lrcLibRes.ok) {
+    return lrcRed ? { ...lrcLibRes, lrcRed } : lrcLibRes;
+  }
+  if (lrcRed) {
+    return {
+      ok: true,
+      syncedLyrics: null,
+      plainLyrics: null,
+      lrcRed,
+    };
+  }
+  return lrcLibRes;
 }
 
 async function syncAdBlockRuleset(enabled: boolean): Promise<void> {
@@ -321,7 +457,7 @@ export default defineBackground(() => {
         }
 
         case 'FETCH_LYRICS': {
-          void queryLrcLib(
+          void fetchCombinedLyrics(
             message.title,
             message.artist,
             message.album,

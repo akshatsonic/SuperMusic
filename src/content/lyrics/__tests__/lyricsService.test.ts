@@ -127,4 +127,45 @@ describe('LyricsService', () => {
     expect(state.lyrics?.synced).toBe(true);
     expect(state.lyrics?.lines[0]?.text).toBe('Hello world');
   });
+
+  it('prefers word-synced lrc.red lyrics over line-synced LRCLIB and YTM', async () => {
+    vi.mocked(sendRuntimeMessage).mockResolvedValueOnce({
+      ok: true,
+      syncedLyrics: '[00:05.00] Line synced fallback',
+      plainLyrics: null,
+      lrcRed: {
+        wordSynced: true,
+        lines: [
+          {
+            timeSec: 5,
+            endSec: 7.5,
+            text: 'Word synced line',
+            words: [
+              { timeSec: 5, endSec: 5.8, text: 'Word' },
+              { timeSec: 5.8, endSec: 6.6, text: 'synced' },
+              { timeSec: 6.6, endSec: 7.5, text: 'line' },
+            ],
+          },
+        ],
+      },
+    });
+    vi.mocked(fetchYtmLyricsByVideoId).mockResolvedValueOnce({
+      status: 'found',
+      synced: true,
+      lines: [{ timeSec: 5, text: 'YTM synced line' }],
+    });
+
+    service.start();
+    useSuperMusicStore.getState().setNowPlaying({
+      title: 'Blinding Lights',
+      artist: 'The Weeknd',
+      videoId: 'vid_12345678',
+    });
+
+    await vi.advanceTimersByTimeAsync(400);
+
+    const state = useSuperMusicStore.getState();
+    expect(state.lyrics?.source).toBe('lrcred');
+    expect(state.lyrics?.lines[0]?.words).toHaveLength(3);
+  });
 });

@@ -272,16 +272,26 @@ export interface SuperMusicSettings {
   utilities: UtilitiesSettings;
 }
 
+export interface LyricsWord {
+  timeSec: number;
+  endSec: number;
+  text: string;
+  /** True when this syllable connects directly to the next token without a space */
+  joinNext?: boolean;
+}
+
 export interface LyricsLine {
   timeSec: number | null;
+  endSec?: number | null;
   text: string;
+  words?: LyricsWord[];
 }
 
 export interface LyricsData {
   trackKey: string;
   synced: boolean;
   lines: LyricsLine[];
-  source: 'lrclib' | 'ytm' | 'none';
+  source: 'lrcred' | 'lrclib' | 'ytm' | 'none';
   fetchedAt: number;
 }
 
@@ -382,6 +392,16 @@ export type FetchImageResponse =
   | { ok: true; dataUrl: string }
   | { ok: false; error: string };
 
+export interface LrcRedFetchPayload {
+  wordSynced: boolean;
+  lines: LyricsLine[];
+}
+
 export type FetchLyricsResponse =
-  | { ok: true; syncedLyrics: string | null; plainLyrics: string | null }
+  | {
+      ok: true;
+      syncedLyrics: string | null;
+      plainLyrics: string | null;
+      lrcRed?: LrcRedFetchPayload | null;
+    }
   | { ok: false; error: string };
