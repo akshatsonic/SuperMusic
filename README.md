@@ -5,7 +5,17 @@
 <h1 align="center">SuperMusic for YouTube Music</h1>
 
 <p align="center">
+  <a href="https://github.com/madireis/SuperMusic/actions/workflows/ci.yml">
+    <img src="https://github.com/madireis/SuperMusic/actions/workflows/ci.yml/badge.svg" alt="CI" />
+  </a>
+</p>
+
+<p align="center">
   A free browser extension (plus an optional tiny Windows desktop bar) that gives <strong>YouTube Music</strong> better themes, full-screen synced lyrics, Cinema mode, a 10-band equalizer, playlist search &amp; folders, true shuffle, listening stats, ad blocking, and Discord Rich Presence.
+</p>
+
+<p align="center">
+  <sub>Originally built and refined privately before open-sourcing on GitHub.</sub>
 </p>
 
 <p align="center">
@@ -32,6 +42,10 @@
 ---
 
 ## Everything SuperMusic Does
+
+> **Feature Tiers:**
+> - **Core (always prioritized):** Adaptive cover/video themes, Full-Screen Lyrics Stage (`Shift + F`), Cinema Mode (`Shift + C`), Playlist search / sort / duplicate finder / folders, True Shuffle, and Ad &amp; promo blocker. Each module runs in an isolated error boundary so one YouTube Music DOM change never breaks the rest.
+> - **Optional / Extras (best-effort):** 10-band EQ &amp; DJ crossfade/mashup DSP, Listening Stats &amp; Recap PNGs, Top Mini-Bar &amp; PiP mini-window, Windows Desktop Pill (`SuperMusicIsland.exe`), and Discord Rich Presence.
 
 ### Look &amp; Themes
 - **Colors match your music:** Picks colors from the current song cover (or live music video) and themes the whole YouTube Music page automatically.
@@ -79,30 +93,19 @@
 
 ## Easy Installation Guide
 
-No Node.js, Rust, or coding tools needed. Download directly from **[Releases (v2.3.0)](https://github.com/madireis/SuperMusic/releases/tag/v2.3.0)**:
+No Node.js, Rust, or coding tools needed. Release builds can also be reproduced via GitHub Actions with SHA-256 verification under **[Releases (v2.3.0)](https://github.com/madireis/SuperMusic/releases/tag/v2.3.0)**:
 
 | Platform / Browser | Direct Download |
 | --- | --- |
-| **Windows (1-Click Installer — Extension + Desktop Pill)** | [**`SuperMusic-Setup-2.3.0.exe`**](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Setup-2.3.0.exe) |
-| **Chrome / Brave / Edge / Opera / Vivaldi** | [**`SuperMusic-2.3.0-Chrome-Brave-Edge-Opera.zip`**](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-2.3.0-Chrome-Brave-Edge-Opera.zip) |
+| **Chrome / Brave / Edge / Opera / Vivaldi (Recommended Manual ZIP)** | [**`SuperMusic-2.3.0-Chrome-Brave-Edge-Opera.zip`**](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-2.3.0-Chrome-Brave-Edge-Opera.zip) |
 | **Firefox (128+)** | [**`SuperMusic-2.3.0-Firefox.zip`**](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-2.3.0-Firefox.zip) |
+| **Windows 1-Click Installer (Extension + Desktop Pill)** | [**`SuperMusic-Setup-2.3.0.exe`**](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Setup-2.3.0.exe) |
 | **Windows Desktop Pill Only (Portable)** | [**`SuperMusic-Desktop-Island-2.3.0-win64-portable.zip`**](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Desktop-Island-2.3.0-win64-portable.zip) |
-| **macOS / Linux (1-Line Script)** | [**`install.sh`**](https://github.com/madireis/SuperMusic/releases/latest/download/install.sh) |
+| **macOS / Linux Optional Convenience Script** | [**`install.sh`**](https://github.com/madireis/SuperMusic/blob/main/scripts/install.sh) |
 
-### Option A: Windows — 1-Click Installer *(Recommended)*
+> **Heads-up:** Until Chrome Web Store and Firefox Add-ons listings are live, Chrome, Edge, and Brave will show a *"Disable developer mode extensions"* banner on startup for unpacked extensions.
 
-1. Download **[SuperMusic-Setup-2.3.0.exe](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Setup-2.3.0.exe)** and double-click it.
-2. When setup finishes, it launches the **Desktop Pill** and opens your **Browser Extensions** page + the **Extension** folder.
-3. Turn **Developer mode** ON (top right), then **drag the highlighted `Extension` folder onto the page** *(or click **Load unpacked** → press `Ctrl+V` → **Enter**)*.
-4. Open **[music.youtube.com](https://music.youtube.com)** and click **SuperMusic** at the top right!
-
-> *(Want only the standalone Windows Desktop Pill without the installer? Download [`SuperMusic-Desktop-Island-2.3.0-win64-portable.zip`](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Desktop-Island-2.3.0-win64-portable.zip), unzip it, and double-click `SuperMusicIsland.exe`.)*
-
----
-
-### Option B: Chrome, Brave, Edge, Opera, Vivaldi, or Firefox (Windows / macOS / Linux)
-
-**Manual ZIP (no terminal):**
+### Option A: Browser Extension ZIP — Windows, macOS &amp; Linux *(Recommended)*
 
 - **Chrome / Brave / Edge / Opera / Vivaldi:**
   1. Download **[SuperMusic-2.3.0-Chrome-Brave-Edge-Opera.zip](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-2.3.0-Chrome-Brave-Edge-Opera.zip)** and unzip it.
@@ -112,7 +115,10 @@ No Node.js, Rust, or coding tools needed. Download directly from **[Releases (v2
   1. Download **[SuperMusic-2.3.0-Firefox.zip](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-2.3.0-Firefox.zip)** and unzip it.
   2. Open `about:debugging#/runtime/this-firefox` → click **Load Temporary Add-on…** → pick `manifest.json`.
 
-**1-Line Terminal Install (macOS &amp; Linux):**
+<details>
+<summary>Optional macOS / Linux terminal helper (unrecommended if you prefer manual inspect-first ZIPs)</summary>
+
+You can read [`scripts/install.sh`](https://github.com/madireis/SuperMusic/blob/main/scripts/install.sh) first before running it:
 
 ```bash
 curl -fsSL https://github.com/madireis/SuperMusic/releases/latest/download/install.sh | bash
@@ -120,7 +126,20 @@ curl -fsSL https://github.com/madireis/SuperMusic/releases/latest/download/insta
 
 *(Add `-s -- --firefox` at the end if you use Firefox.)*
 
+</details>
+
 > **Tip:** To see the Browser Top Mini-Bar on local files (`file://`), go to `chrome://extensions` → **Details** on SuperMusic → turn ON **Allow access to file URLs**.
+
+---
+
+### Option B: Windows 1-Click Installer *(Extension + Desktop Pill)*
+
+1. Download **[SuperMusic-Setup-2.3.0.exe](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Setup-2.3.0.exe)** (check its SHA-256 against the release notes) and double-click it.
+2. When setup finishes, it launches the **Desktop Pill** and opens your **Browser Extensions** page + the **Extension** folder.
+3. Turn **Developer mode** ON (top right), then **drag the highlighted `Extension` folder onto the page** *(or click **Load unpacked** → press `Ctrl+V` → **Enter**)*.
+4. Open **[music.youtube.com](https://music.youtube.com)** and click **SuperMusic** at the top right!
+
+> *(Want only the standalone Windows Desktop Pill without the installer? Download [`SuperMusic-Desktop-Island-2.3.0-win64-portable.zip`](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Desktop-Island-2.3.0-win64-portable.zip), unzip it, and double-click `SuperMusicIsland.exe`.)*
 
 ---
 
