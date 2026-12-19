@@ -504,7 +504,6 @@ function HyperIslandApp() {
         STORAGE_KEYS.SETTINGS,
         STORAGE_KEYS.NOW_PLAYING,
         STORAGE_KEYS.PALETTE,
-        STORAGE_KEYS.ISLAND_ACTIVE,
       ],
       (res) => {
         if (res[STORAGE_KEYS.SETTINGS]) {
@@ -518,9 +517,6 @@ function HyperIslandApp() {
           const np = res[STORAGE_KEYS.NOW_PLAYING] as NowPlayingState;
           setNowPlaying(np);
           setDisplayTime(computeLiveTime(np));
-        }
-        if (res[STORAGE_KEYS.ISLAND_ACTIVE] !== undefined) {
-          setSessionActive(Boolean(res[STORAGE_KEYS.ISLAND_ACTIVE]));
         }
         if (res[STORAGE_KEYS.PALETTE]) {
           setPalette(res[STORAGE_KEYS.PALETTE] as ExtractedPalette);
@@ -566,9 +562,19 @@ function HyperIslandApp() {
     chrome.storage.onChanged.addListener(onChanged);
 
     const verifyLiveSession = () => {
+      if (typeof chrome === 'undefined' || !chrome.runtime?.id) {
+        setSessionActive(false);
+        setExpanded(false);
+        return;
+      }
       void sendRuntimeMessage<{ active?: boolean; nowPlaying?: NowPlayingState }>({
         type: 'CHECK_ISLAND_SESSION',
       }).then((res) => {
+        if (typeof chrome === 'undefined' || !chrome.runtime?.id) {
+          setSessionActive(false);
+          setExpanded(false);
+          return;
+        }
         if (!res) return;
         const active = Boolean(res.active);
         setSessionActive(active);
@@ -586,11 +592,14 @@ function HyperIslandApp() {
     const onTabVisible = () => {
       if (!document.hidden) verifyLiveSession();
     };
+    const onFocus = () => verifyLiveSession();
     document.addEventListener('visibilitychange', onTabVisible);
+    window.addEventListener('focus', onFocus);
 
     return () => {
       chrome.storage.onChanged.removeListener(onChanged);
       document.removeEventListener('visibilitychange', onTabVisible);
+      window.removeEventListener('focus', onFocus);
       if (hoverTimerRef.current !== null) {
         window.clearTimeout(hoverTimerRef.current);
       }
@@ -599,6 +608,29 @@ function HyperIslandApp() {
       }
     };
   }, []);
+
+  // Re-verify live YTM session every 5s only while the island is actively visible
+  useEffect(() => {
+    if (!sessionActive || !enabled || dismissed) return;
+    const id = window.setInterval(() => {
+      if (typeof chrome === 'undefined' || !chrome.runtime?.id) {
+        setSessionActive(false);
+        setExpanded(false);
+        return;
+      }
+      if (document.hidden) return;
+      void sendRuntimeMessage<{ active?: boolean }>({
+        type: 'CHECK_ISLAND_SESSION',
+      }).then((res) => {
+        if (res && !res.active) {
+          setSessionActive(false);
+          setExpanded(false);
+          setDismissed(false);
+        }
+      });
+    }, 5000);
+    return () => window.clearInterval(id);
+  }, [sessionActive, enabled, dismissed]);
 
   // Re-verify Plus Jakarta Sans remains registered if host page resets document.fonts
   useEffect(() => {
@@ -1017,6 +1049,8 @@ function HyperIslandApp() {
   );
 }
 
+let mountedInCurrentRuntime = false;
+
 export default defineContentScript({
   matches: ['https://*/*', 'http://*/*'],
   excludeMatches: ['https://music.youtube.com/*'],
@@ -1025,8 +1059,14 @@ export default defineContentScript({
   main(ctx) {
     // Only mount inside top-level browsing frames, never inside iframes
     if (window !== window.top) return;
-    // Prevent duplicate mounts when background.ts dynamically injects into already-open tabs
-    if (document.getElementById('sm-hyper-island-host')) return;
+    const existingHost = document.getElementById('sm-hyper-island-host');
+    // Skip duplicate injection within the same active extension runtime,
+    // but replace any orphaned DOM host left behind by an older reloaded build.
+    if (existingHost) {
+      if (mountedInCurrentRuntime) return;
+      existingHost.remove();
+    }
+    mountedInCurrentRuntime = true;
 
     // Register all Plus Jakarta Sans subsets synchronously via embedded binary FontFace
     injectDocumentFonts(document, true);
@@ -1050,6 +1090,7 @@ export default defineContentScript({
     root.render(<HyperIslandApp />);
 
     ctx.onInvalidated(() => {
+      mountedInCurrentRuntime = false;
       root.unmount();
       host.remove();
     });
