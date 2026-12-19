@@ -28,6 +28,7 @@ export function AudioControls() {
   const [proOpen, setProOpen] = useState(false);
   const visualizer = useSuperMusicStore((s) => s.settings.visualizer);
   const audio = useSuperMusicStore((s) => s.settings.audio);
+  const normalizerGainDb = useSuperMusicStore((s) => s.normalizerGainDb);
   const updateVisualizer = useSuperMusicStore((s) => s.updateVisualizer);
   const updateAudio = useSuperMusicStore((s) => s.updateAudio);
   const applyEqPreset = useSuperMusicStore((s) => s.applyEqPreset);
@@ -127,6 +128,22 @@ export function AudioControls() {
             label="DJ Smooth Transitions"
             checked={audio.fadeEnabled}
             onChange={(fadeEnabled) => updateAudio({ fadeEnabled })}
+          />
+        }
+      />
+
+      <SettingRow
+        title={
+          audio.normalize
+            ? `Smart Volume Normalizer (${normalizerGainDb >= 0 ? '+' : ''}${normalizerGainDb.toFixed(1)} dB)`
+            : 'Smart Volume Normalizer'
+        }
+        subtitle="Boosts quiet tracks & tames loud peaks to uniform loudness"
+        right={
+          <ToggleSwitch
+            label="Smart Volume Normalizer"
+            checked={audio.normalize}
+            onChange={(normalize) => updateAudio({ normalize })}
           />
         }
       />
@@ -249,18 +266,6 @@ export function AudioControls() {
               />
             </>
           )}
-
-          <SettingRow
-            title="Keep Volume Steady"
-            subtitle="Balances loud & quiet songs automatically"
-            right={
-              <ToggleSwitch
-                label="Keep Volume Steady"
-                checked={audio.normalize}
-                onChange={(normalize) => updateAudio({ normalize })}
-              />
-            }
-          />
 
           <SliderField
             label="Visual Reaction Strength"

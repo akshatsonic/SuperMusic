@@ -7,13 +7,26 @@ export default defineConfig({
   vite: () => ({
     plugins: [tailwindcss()],
   }),
-  manifest: {
+  manifest: ({ browser }) => ({
     name: '__MSG_extName__',
     short_name: 'SuperMusic',
     description: '__MSG_extDesc__',
     default_locale: 'en',
-    version: '2.2.0',
-    minimum_chrome_version: '114',
+    version: '2.3.0',
+    ...(browser !== 'firefox' ? { minimum_chrome_version: '114' } : {}),
+    ...(browser === 'firefox'
+      ? {
+          browser_specific_settings: {
+            gecko: {
+              id: 'supermusic@aboodmadi.dev',
+              strict_min_version: '128.0',
+              data_collection_permissions: {
+                required: ['none'],
+              },
+            },
+          },
+        }
+      : {}),
     permissions: [
       'storage',
       'notifications',
@@ -35,6 +48,7 @@ export default defineConfig({
       'https://*.googleusercontent.com/*',
       'https://i.ytimg.com/*',
       'https://lrclib.net/*',
+      'https://ws.audioscrobbler.com/*',
       'http://*/*',
       'https://*/*',
     ],
@@ -53,5 +67,5 @@ export default defineConfig({
         matches: ['https://music.youtube.com/*', 'https://*/*', 'http://*/*'],
       },
     ],
-  },
+  }),
 });

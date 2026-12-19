@@ -149,6 +149,9 @@ export interface PolishSettings {
   cinemaMode: boolean;
   cinemaMediaView: 'video' | 'cover';
   cinemaArtistCollapsed: boolean;
+  playlistTools: boolean;
+  playlistFolders: boolean;
+  trueShuffle: boolean;
 }
 
 export type StageBackgroundMode =
@@ -243,6 +246,22 @@ export interface ReviewPromptState {
   installedAt: number;
 }
 
+export interface LastFmSettings {
+  enabled: boolean;
+  apiKey: string;
+  apiSecret: string;
+  sessionKey: string;
+  username: string;
+}
+
+export interface PlaylistFolder {
+  id: string;
+  name: string;
+  color: string;
+  collapsed: boolean;
+  playlistIds: string[];
+}
+
 export interface UtilitiesSettings {
   desktopNotifications: boolean;
   sleepTimer: SleepTimerState;
@@ -250,6 +269,7 @@ export interface UtilitiesSettings {
   language: LanguageSetting;
   reviewPrompt: ReviewPromptState;
   keybinds: KeybindSettings;
+  lastfm: LastFmSettings;
 }
 
 export interface SuperMusicSettings {
@@ -298,12 +318,22 @@ export interface ArtistStat {
   seconds: number;
 }
 
+export interface HistoryEntry {
+  title: string;
+  artist: string;
+  artworkUrl: string;
+  videoId: string | null;
+  playedAt: number;
+  seconds: number;
+}
+
 export interface ListeningStats {
   totalSeconds: number;
   totalPlays: number;
   tracks: Record<string, TrackStat>;
   artists: Record<string, ArtistStat>;
   dailySeconds: Record<string, number>;
+  history?: HistoryEntry[];
 }
 
 export type DeepPartial<T> = {
@@ -331,6 +361,7 @@ export type RuntimeMessage =
   | { type: 'OPEN_WELCOME_PAGE' }
   | { type: 'START_TOUR' }
   | { type: 'FOCUS_YTM_TAB' }
+  | { type: 'SYNC_ISLAND_META'; nowPlaying: NowPlayingState }
   | { type: 'FETCH_IMAGE_DATA_URL'; url: string }
   | {
       type: 'FETCH_LYRICS';
@@ -353,8 +384,17 @@ export type RuntimeMessage =
       playlistId?: string | null;
       browseId?: string | null;
     }
+  | {
+      type: 'LASTFM_REQUEST';
+      params: Record<string, string>;
+      apiSecret?: string;
+    }
   | { type: 'PLAYER_COMMAND'; command: PlayerCommand; value?: number }
   | { type: 'RESET_SETTINGS' };
+
+export type LastFmResponse =
+  | { ok: true; data: Record<string, unknown> }
+  | { ok: false; error: string };
 
 export type FetchImageResponse =
   | { ok: true; dataUrl: string }

@@ -1,12 +1,16 @@
 {
   "name": "supermusic",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
   "type": "module",
   "description": "Upgrade YouTube Music with cover themes, synced lyrics stage, Cinema view, 10-band EQ, smooth crossfade, ad block & mini-player.",
   "scripts": {
     "dev": "wxt",
     "build": "wxt build",
+    "build:firefox": "wxt build -b firefox --mv3",
+    "build:edge": "wxt build -b edge",
+    "build:opera": "wxt build -b opera",
+    "build:all": "wxt build && wxt build -b firefox --mv3 && wxt build -b edge && wxt build -b opera",
     "zip": "wxt zip",
     "typecheck": "wxt prepare && tsc --noEmit",
     "test": "vitest run"

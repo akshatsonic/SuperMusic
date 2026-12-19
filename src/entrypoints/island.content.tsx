@@ -570,16 +570,24 @@ function HyperIslandApp() {
     return () => document.removeEventListener('visibilitychange', onVis);
   }, []);
 
-  // Lightweight 1s progress tick ONLY while expanded and playing
+  // Lightweight 1s live progress tick whenever playing in the active visible tab
   useEffect(() => {
-    if (!expanded || !enabled || dismissed) return;
+    if (!enabled || dismissed) return;
     setDisplayTime(computeLiveTime(nowPlaying));
     if (!nowPlaying.isPlaying) return;
-    const id = window.setInterval(() => {
-      setDisplayTime(computeLiveTime(nowPlaying));
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [expanded, nowPlaying, enabled, dismissed]);
+
+    const tick = () => {
+      if (!document.hidden) {
+        setDisplayTime(computeLiveTime(nowPlaying));
+      }
+    };
+    const id = window.setInterval(tick, 1000);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [nowPlaying, enabled, dismissed]);
 
   // Attach non-passive wheel listener so mouse-wheel adjusts volume without scrolling page
   useEffect(() => {

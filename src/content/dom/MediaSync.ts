@@ -18,6 +18,7 @@ import {
 export class MediaSync {
   private lastArtworkUrl = '';
   private lastNotifiedKey = '';
+  private lastIslandBridgePush = 0;
   private lastTimeSync = 0;
   private domObserver: MutationObserver | null = null;
   private playerStateObserver: MutationObserver | null = null;
@@ -190,6 +191,14 @@ export class MediaSync {
         { isPlaying, isLiked, currentTime, duration },
         forcePersist || prev.isPlaying !== isPlaying || prev.isLiked !== isLiked
       );
+    }
+
+    if (isPlaying && Date.now() - this.lastIslandBridgePush > 8000) {
+      this.lastIslandBridgePush = Date.now();
+      void sendRuntimeMessage({
+        type: 'SYNC_ISLAND_META',
+        nowPlaying: useSuperMusicStore.getState().nowPlaying,
+      });
     }
   }
 

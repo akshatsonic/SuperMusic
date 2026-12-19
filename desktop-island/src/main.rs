@@ -2,12 +2,16 @@
 
 mod audio;
 mod autostart;
+mod discord;
 mod smtc;
 mod tray;
 
+use std::io::{Read as _, Write as _};
+use std::net::TcpListener;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::thread;
 
 use base64::Engine as _;
 use tao::dpi::{LogicalPosition, LogicalSize};
@@ -247,6 +251,92 @@ fn update_drag(hwnd: HWND, drag: DragState, current_logical_w: f64, scale_factor
     }
 }
 
+fn spawn_web_meta_bridge(web_meta: Arc<Mutex<Option<discord::WebTrackMeta>>>) {
+    thread::spawn(move || {
+        let bridge_log = std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir)
+            .join("SuperMusicIsland")
+            .join("bridge_status.txt");
+
+        let listener = loop {
+            match TcpListener::bind("127.0.0.1:47393") {
+                Ok(l) => {
+                    let _ = std::fs::write(&bridge_log, "Listening on 127.0.0.1:47393");
+                    break l;
+                }
+                Err(e) => {
+                    let _ = std::fs::write(&bridge_log, format!("Bind retry: {}", e));
+                    thread::sleep(std::time::Duration::from_millis(1200));
+                }
+            }
+        };
+
+        for mut stream in listener.incoming().flatten() {
+            let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(250)));
+            let mut raw = Vec::with_capacity(4096);
+            let mut chunk = [0u8; 2048];
+            let mut content_len: Option<usize> = None;
+            let mut header_end: Option<usize> = None;
+
+            loop {
+                match stream.read(&mut chunk) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        raw.extend_from_slice(&chunk[..n]);
+                        if header_end.is_none() {
+                            if let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                                header_end = Some(pos + 4);
+                                let headers = String::from_utf8_lossy(&raw[..pos]);
+                                for line in headers.lines() {
+                                    if let Some((k, v)) = line.split_once(':') {
+                                        if k.trim().eq_ignore_ascii_case("content-length") {
+                                            content_len = v.trim().parse::<usize>().ok();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if let (Some(hend), Some(clen)) = (header_end, content_len) {
+                            if raw.len() >= hend + clen {
+                                break;
+                            }
+                        } else if header_end.is_some() && content_len.is_none() {
+                            break;
+                        }
+                        if raw.len() > 32768 {
+                            break;
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+
+            if let Some(hend) = header_end {
+                let body_bytes = &raw[hend..];
+                let body_str = String::from_utf8_lossy(body_bytes);
+                if let Ok(meta) = serde_json::from_str::<discord::WebTrackMeta>(body_str.trim()) {
+                    discord::save_last_web_meta(&body_str);
+                    let _ = std::fs::write(
+                        &bridge_log,
+                        format!("Received: {} ({:?})", meta.title, meta.video_id),
+                    );
+                    if let Ok(mut guard) = web_meta.lock() {
+                        *guard = Some(meta);
+                    }
+                }
+            }
+            let _ = stream.write_all(
+                b"HTTP/1.1 200 OK\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: POST, OPTIONS\r\nConnection: close\r\nContent-Length: 2\r\n\r\nok",
+            );
+            let _ = stream.flush();
+            // Let client close first when possible to avoid server-side TIME_WAIT on 47393
+            let mut drain = [0u8; 16];
+            let _ = stream.read(&mut drain);
+        }
+    });
+}
+
 fn push_snapshot(webview: &wry::WebView, snap: &MediaSnapshot) {
     if let Ok(json) = serde_json::to_string(snap) {
         let js = format!("window.__smUpdate && window.__smUpdate({});", json);
@@ -255,6 +345,7 @@ fn push_snapshot(webview: &wry::WebView, snap: &MediaSnapshot) {
 }
 
 fn main() {
+    discord::save_client_id_from_args();
     autostart::register_url_protocol();
 
     if !ensure_single_instance() {
@@ -306,6 +397,10 @@ fn main() {
 
     let visible_flag = Arc::new(AtomicBool::new(true));
     let auto_hide_flag = Arc::new(AtomicBool::new(false));
+    let discord_flag = Arc::new(AtomicBool::new(true));
+    let web_meta = Arc::new(Mutex::new(None));
+    spawn_web_meta_bridge(Arc::clone(&web_meta));
+    let discord_tx = discord::spawn_discord_worker(Arc::clone(&discord_flag), Arc::clone(&web_meta));
     let mut manually_hidden = false;
     let mut custom_position = false;
     let mut is_expanded = false;
@@ -326,6 +421,7 @@ fn main() {
     tray::spawn_tray(
         Arc::clone(&visible_flag),
         Arc::clone(&auto_hide_flag),
+        Arc::clone(&discord_flag),
         move |action| {
             let _ = proxy_tray.send_event(UserEvent::Tray(action));
         },
@@ -349,6 +445,7 @@ fn main() {
                 }
 
                 push_snapshot(&webview, &snap);
+                let _ = discord_tx.send(snap.clone());
                 last_snapshot = Some(snap);
             }
 
@@ -430,6 +527,10 @@ fn main() {
                     let should_show = !manually_hidden && (!next || is_active);
                     set_window_visible_noactivate(hwnd, &webview, should_show);
                     visible_flag.store(should_show, Ordering::Relaxed);
+                }
+                TrayAction::ToggleDiscordRpc => {
+                    let next = !discord_flag.load(Ordering::Relaxed);
+                    discord_flag.store(next, Ordering::Relaxed);
                 }
                 TrayAction::Recenter => {
                     manually_hidden = false;

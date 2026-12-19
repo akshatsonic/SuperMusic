@@ -536,11 +536,54 @@ export function buildStructuralThemeCss(
     }
 
     ytmusic-chip-cloud-chip-renderer[is-selected] a.ytmusic-chip-cloud-chip-renderer .text,
-    .yt-spec-button-shape-next--mono.yt-spec-button-shape-next--filled .yt-spec-button-shape-next__button-text-content,
-    .yt-spec-button-shape-next--mono.yt-spec-button-shape-next--filled yt-icon,
-    .ytSpecButtonShapeNextMono.ytSpecButtonShapeNextFilled .ytSpecButtonShapeNextButtonTextContent {
+    .yt-spec-button-shape-next--filled,
+    .ytSpecButtonShapeNextFilled,
+    .yt-spec-button-shape-next--filled .yt-spec-button-shape-next__button-text-content,
+    .yt-spec-button-shape-next--filled yt-icon,
+    .yt-spec-button-shape-next--filled .yt-spec-button-shape-next__icon,
+    .yt-spec-button-shape-next--filled svg,
+    .yt-spec-button-shape-next--filled path,
+    .ytSpecButtonShapeNextFilled .ytSpecButtonShapeNextButtonTextContent,
+    .ytSpecButtonShapeNextFilled .ytSpecButtonShapeNextIcon,
+    .ytSpecButtonShapeNextFilled .ytSpecIconShapeHost,
+    .ytSpecButtonShapeNextFilled svg,
+    .ytSpecButtonShapeNextFilled path,
+    button[aria-label="Play"]:not([role="button"][class*="Scrim"]),
+    button[aria-label="Play"]:not([role="button"][class*="Scrim"]) *,
+    button[aria-label="Play"]:not([role="button"][class*="Scrim"]) svg,
+    button[aria-label="Play"]:not([role="button"][class*="Scrim"]) path,
+    ytmusic-play-button-renderer,
+    ytmusic-play-button-renderer yt-icon,
+    ytmusic-play-button-renderer svg,
+    ytmusic-play-button-renderer path {
       color: var(--sm-pill-selected-ink) !important;
       fill: var(--sm-pill-selected-ink) !important;
+      --iron-icon-fill-color: var(--sm-pill-selected-ink) !important;
+      --ytmusic-play-button-icon-color: var(--sm-pill-selected-ink) !important;
+    }
+
+    /* Thumbnail hover overlays always sit on dark scrims -> keep play icon crisp white */
+    ytmusic-thumbnail-overlay-renderer ytmusic-play-button-renderer,
+    ytmusic-thumbnail-overlay-renderer ytmusic-play-button-renderer yt-icon,
+    ytmusic-thumbnail-overlay-renderer ytmusic-play-button-renderer svg,
+    ytmusic-thumbnail-overlay-renderer ytmusic-play-button-renderer path,
+    thumbnail-hover-overlay-view-model,
+    thumbnail-hover-overlay-view-model *,
+    thumbnail-hover-overlay-view-model svg,
+    thumbnail-hover-overlay-view-model path {
+      color: #ffffff !important;
+      fill: #ffffff !important;
+      --iron-icon-fill-color: #ffffff !important;
+      --ytmusic-play-button-icon-color: #ffffff !important;
+    }
+
+    /* Prevent horizontal scrollbars inside YTM left guide sidebar */
+    ytmusic-guide-renderer,
+    ytmusic-guide-renderer #sections,
+    ytmusic-guide-section-renderer,
+    ytmusic-guide-section-renderer #items {
+      overflow-x: hidden !important;
+      scrollbar-width: none !important;
     }
 
     .yt-spec-button-shape-next--mono.yt-spec-button-shape-next--outline,
@@ -701,15 +744,24 @@ export function buildStructuralThemeCss(
         border-radius: 18px !important;
       }
 
+      ytmusic-app-layout:not([player-fullscreened_]) ytmusic-player-bar {
+        border-radius: 18px !important;
+      }
+
       ytmusic-app-layout:not([player-fullscreened_]) ytmusic-player-bar #progress-bar.ytmusic-player-bar {
-        left: 18px !important;
-        right: 18px !important;
-        width: calc(100% - 36px) !important;
+        left: 22px !important;
+        right: 22px !important;
+        width: auto !important;
+        max-width: calc(100% - 44px) !important;
         margin: 0 !important;
+        box-sizing: border-box !important;
+        overflow: hidden !important;
       }
 
       ytmusic-app-layout:not([player-fullscreened_]) ytmusic-player-bar #progress-bar.ytmusic-player-bar #progressContainer.tp-yt-paper-slider,
+      ytmusic-app-layout:not([player-fullscreened_]) ytmusic-player-bar #progress-bar.ytmusic-player-bar #sliderContainer.tp-yt-paper-slider,
       ytmusic-app-layout:not([player-fullscreened_]) ytmusic-player-bar #progress-bar.ytmusic-player-bar #sliderBar.tp-yt-paper-slider {
+        margin: 0 !important;
         border-radius: 999px !important;
       }
 

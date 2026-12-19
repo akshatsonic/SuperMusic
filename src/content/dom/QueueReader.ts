@@ -8,7 +8,7 @@ function getQueueNodes(): HTMLElement[] {
   );
 }
 
-export function readYtmQueue(limit = 60): QueueItem[] {
+export function readYtmQueue(limit = 300): QueueItem[] {
   const nodes = getQueueNodes().slice(0, limit);
   return nodes.map((node, index) => {
     const title =
@@ -39,9 +39,12 @@ export function playQueueItemAt(index: number): boolean {
   if (!target) return false;
 
   const playTrigger =
-    target.querySelector<HTMLElement>('ytmusic-play-button-renderer') ??
-    target.querySelector<HTMLElement>('.left-items') ??
+    target.querySelector<HTMLElement>(
+      'ytmusic-play-button-renderer #button, ytmusic-play-button-renderer .content-wrapper, ytmusic-play-button-renderer'
+    ) ??
+    target.querySelector<HTMLElement>('.left-items, .song-title') ??
     target;
+
   playTrigger.click();
   return true;
 }

@@ -1,12 +1,14 @@
 import type {
   ArtistStat,
+  HistoryEntry,
   ListeningStats,
   TrackStat,
 } from '../../shared/types';
 
-const MAX_TRACKS = 200;
-const MAX_ARTISTS = 100;
-const MAX_DAYS = 30;
+const MAX_TRACKS = 300;
+const MAX_ARTISTS = 150;
+const MAX_DAYS = 90;
+const MAX_HISTORY = 400;
 
 export function getTodayKey(date = new Date()): string {
   const y = date.getFullYear();
@@ -17,7 +19,12 @@ export function getTodayKey(date = new Date()): string {
 
 export function recordListeningDelta(
   stats: ListeningStats,
-  track: { title: string; artist: string; artworkUrl: string },
+  track: {
+    title: string;
+    artist: string;
+    artworkUrl: string;
+    videoId?: string | null;
+  },
   deltaSec: number,
   incrementPlay: boolean,
   now = Date.now()
@@ -80,17 +87,107 @@ export function recordListeningDelta(
       .forEach((k) => delete nextDaily[k]);
   }
 
+  const prevHistory = Array.isArray(stats.history) ? stats.history : [];
+  let nextHistory = prevHistory;
+  const head = prevHistory[0];
+  const headMatches =
+    head &&
+    head.title.toLowerCase() === cleanTitle.toLowerCase() &&
+    head.artist.toLowerCase() === cleanArtist.toLowerCase() &&
+    now - head.playedAt < 60 * 60 * 1000;
+
+  if (incrementPlay) {
+    const entry: HistoryEntry = {
+      title: cleanTitle,
+      artist: cleanArtist,
+      artworkUrl: track.artworkUrl || prevTrack?.artworkUrl || '',
+      videoId: track.videoId ?? null,
+      playedAt: now,
+      seconds: deltaSec,
+    };
+    nextHistory = [entry, ...prevHistory].slice(0, MAX_HISTORY);
+  } else if (headMatches && head) {
+    nextHistory = [
+      {
+        ...head,
+        seconds: head.seconds + deltaSec,
+        videoId: track.videoId ?? head.videoId ?? null,
+        artworkUrl: track.artworkUrl || head.artworkUrl,
+      },
+      ...prevHistory.slice(1),
+    ];
+  }
+
   return {
     totalSeconds: stats.totalSeconds + deltaSec,
     totalPlays: stats.totalPlays + (incrementPlay ? 1 : 0),
     tracks: nextTracks,
     artists: nextArtists,
     dailySeconds: nextDaily,
+    history: nextHistory,
   };
 }
 
-export function getTopTracks(stats: ListeningStats, limit = 8): TrackStat[] {
+export function getTrackStatForTrack(
+  stats: ListeningStats,
+  title: string,
+  artist: string
+): TrackStat | null {
+  const cleanTitle = title.trim().toLowerCase();
+  const cleanArtist = (artist.trim() || 'Unknown Artist').toLowerCase();
+  if (!cleanTitle) return null;
+  return stats.tracks[`${cleanTitle}::${cleanArtist}`] ?? null;
+}
+
+export function getLastNDaysSeries(
+  stats: ListeningStats,
+  days = 7,
+  now = Date.now()
+): Array<{ key: string; label: string; seconds: number }> {
+  const result: Array<{ key: string; label: string; seconds: number }> = [];
+  const weekdayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date(now - i * 86_400_000);
+    const key = getTodayKey(d);
+    result.push({
+      key,
+      label: i === 0 ? 'Today' : weekdayFmt.format(d),
+      seconds: stats.dailySeconds[key] ?? 0,
+    });
+  }
+  return result;
+}
+
+export function searchHistoryEntries(
+  stats: ListeningStats,
+  query: string,
+  limit = 60
+): HistoryEntry[] {
+  const list = Array.isArray(stats.history) ? stats.history : [];
+  const q = query.trim().toLowerCase();
+  if (!q) return list.slice(0, limit);
+  const tokens = q.split(/\s+/).filter(Boolean);
+  return list
+    .filter((entry) => {
+      const hay = `${entry.title} ${entry.artist}`.toLowerCase();
+      return tokens.every((tok) => hay.includes(tok));
+    })
+    .slice(0, limit);
+}
+
+export function getTopTracks(
+  stats: ListeningStats,
+  limit = 8,
+  query = ''
+): TrackStat[] {
+  const q = query.trim().toLowerCase();
+  const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
   return Object.values(stats.tracks)
+    .filter((t) => {
+      if (tokens.length === 0) return true;
+      const hay = `${t.title} ${t.artist}`.toLowerCase();
+      return tokens.every((tok) => hay.includes(tok));
+    })
     .sort((a, b) => b.seconds - a.seconds)
     .slice(0, limit);
 }

@@ -1,8 +1,10 @@
+import { signLastFmParams } from '../lib/scrobble/lastfm';
 import { DEFAULT_SETTINGS } from '../shared/defaults';
 import { STORAGE_KEYS } from '../shared/store';
 import type {
   FetchImageResponse,
   FetchLyricsResponse,
+  LastFmResponse,
   PlayerCommand,
   RuntimeMessage,
 } from '../shared/types';
@@ -205,6 +207,14 @@ async function injectIslandIntoAllOpenTabs(): Promise<void> {
   }
 }
 
+function postNowPlayingToIsland(payload: unknown): void {
+  if (!payload) return;
+  fetch('http://127.0.0.1:47393/now-playing', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  }).catch(() => {});
+}
+
 export default defineBackground(() => {
   // Inject HyperOS Top Island into all already-open tabs & open Welcome guide on fresh install
   chrome.runtime.onInstalled.addListener((details) => {
@@ -229,17 +239,25 @@ export default defineBackground(() => {
   });
   void injectIslandIntoAllOpenTabs();
 
-  // Sync MV3 declarativeNetRequest adblock ruleset with persisted settings
-  chrome.storage.local.get([STORAGE_KEYS.SETTINGS], (res) => {
+  // Sync MV3 declarativeNetRequest adblock ruleset & push initial nowPlaying to Discord bridge
+  chrome.storage.local.get([STORAGE_KEYS.SETTINGS, STORAGE_KEYS.NOW_PLAYING], (res) => {
     const raw = res[STORAGE_KEYS.SETTINGS] as
       | { polish?: { adBlocker?: boolean } }
       | undefined;
     const enabled = raw?.polish?.adBlocker ?? DEFAULT_SETTINGS.polish.adBlocker;
     void syncAdBlockRuleset(enabled);
+
+    if (res[STORAGE_KEYS.NOW_PLAYING]) {
+      postNowPlayingToIsland(res[STORAGE_KEYS.NOW_PLAYING]);
+    }
   });
 
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName !== 'local') return;
+    const nowPlayingChange = changes[STORAGE_KEYS.NOW_PLAYING];
+    if (nowPlayingChange?.newValue) {
+      postNowPlayingToIsland(nowPlayingChange.newValue);
+    }
     const change = changes[STORAGE_KEYS.SETTINGS];
     if (!change) return;
     const next = change.newValue as
@@ -270,6 +288,11 @@ export default defineBackground(() => {
       }
 
       switch (message.type) {
+        case 'SYNC_ISLAND_META': {
+          postNowPlayingToIsland(message.nowPlaying);
+          return false;
+        }
+
         case 'FETCH_IMAGE_DATA_URL': {
           (async () => {
             try {
@@ -408,24 +431,35 @@ export default defineBackground(() => {
 
         case 'NOTIFY_TRACK': {
           try {
-            chrome.notifications.create(
-              `sm-track-${Date.now()}`,
-              {
-                type: 'basic',
-                iconUrl:
-                  message.artworkUrl || chrome.runtime.getURL('icon/128.png'),
-                title: message.title || 'Now Playing',
-                message: message.artist || 'YouTube Music',
-                buttons: [{ title: 'Skip Track' }],
-                silent: true,
-              },
-              (notificationId) => {
-                if (chrome.runtime.lastError || !notificationId) return;
-                setTimeout(() => {
-                  chrome.notifications.clear(notificationId);
-                }, 10000);
-              }
-            );
+            const baseOptions: chrome.notifications.NotificationCreateOptions = {
+              type: 'basic',
+              iconUrl:
+                message.artworkUrl || chrome.runtime.getURL('icon/128.png'),
+              title: message.title || 'Now Playing',
+              message: message.artist || 'YouTube Music',
+              silent: true,
+            };
+            const onCreated = (notificationId: string) => {
+              if (chrome.runtime.lastError || !notificationId) return;
+              setTimeout(() => {
+                chrome.notifications.clear(notificationId);
+              }, 10000);
+            };
+
+            try {
+              chrome.notifications.create(
+                `sm-track-${Date.now()}`,
+                { ...baseOptions, buttons: [{ title: 'Skip Track' }] },
+                onCreated
+              );
+            } catch {
+              // Firefox throws when `buttons` are passed to notifications.create
+              chrome.notifications.create(
+                `sm-track-${Date.now()}`,
+                baseOptions,
+                onCreated
+              );
+            }
           } catch {
             // Ignore notification failures when OS permissions are disabled
           }
@@ -507,6 +541,51 @@ export default defineBackground(() => {
               sendResponse({ ok: true });
             } catch {
               sendResponse({ ok: false });
+            }
+          })();
+          return true;
+        }
+
+        case 'LASTFM_REQUEST': {
+          (async () => {
+            try {
+              const allParams: Record<string, string> = {
+                ...message.params,
+                format: 'json',
+              };
+              if (message.apiSecret) {
+                allParams.api_sig = signLastFmParams(
+                  message.params,
+                  message.apiSecret
+                );
+              }
+              const body = new URLSearchParams(allParams);
+              const res = await fetchWithTimeout(
+                'https://ws.audioscrobbler.com/2.0/',
+                {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                  },
+                  body: body.toString(),
+                },
+                6000
+              );
+              const data = (await res.json()) as Record<string, unknown>;
+              if (data.error) {
+                sendResponse({
+                  ok: false,
+                  error: String(data.message || `Last.fm error ${data.error}`),
+                } satisfies LastFmResponse);
+                return;
+              }
+              sendResponse({ ok: true, data } satisfies LastFmResponse);
+            } catch (err) {
+              sendResponse({
+                ok: false,
+                error:
+                  err instanceof Error ? err.message : 'Last.fm request failed',
+              } satisfies LastFmResponse);
             }
           })();
           return true;

@@ -8,6 +8,7 @@ import {
   Sparkles,
   Timer,
 } from 'lucide-react';
+import { detectHostOs } from '../shared/platform';
 import { sendRuntimeMessage, useSuperMusicStore } from '../shared/store';
 import { KeybindControls } from './KeybindControls';
 import { LanguageSelector } from './LanguageSelector';
@@ -17,7 +18,10 @@ import { useI18n } from '../shared/i18n';
 
 export function ToolsControls() {
   const { t } = useI18n();
+  const isWindows = detectHostOs() === 'windows';
   const [nowMs, setNowMs] = useState(Date.now());
+  const [discordAppId, setDiscordAppId] = useState('');
+  const [discordSaved, setDiscordSaved] = useState(false);
   const utilities = useSuperMusicStore((s) => s.settings.utilities);
   const polish = useSuperMusicStore((s) => s.settings.polish);
   const nowPlaying = useSuperMusicStore((s) => s.nowPlaying);
@@ -59,6 +63,62 @@ export function ToolsControls() {
     <div className="space-y-3">
       {/* Language Switcher */}
       <LanguageSelector />
+
+      {/* Top Mini-Bar & Windows Desktop Island + Discord RPC */}
+      <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.04] p-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+            <Sparkles size={14} className="text-violet-400" />
+            <span>Top Mini-Bar &amp; Discord RPC</span>
+          </div>
+          <ToggleSwitch
+            label="Top Mini-Bar on All Tabs"
+            checked={polish.hyperIsland}
+            onChange={(hyperIsland) => updatePolish({ hyperIsland })}
+          />
+        </div>
+        {isWindows ? (
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                window.open('supermusic-island://show', '_self');
+              }}
+              className="flex w-full items-center justify-center gap-2 rounded-lg border border-violet-400/30 bg-violet-500/20 py-1.5 text-[11px] font-semibold text-violet-100 transition hover:bg-violet-500/30"
+            >
+              <Monitor size={13} />
+              Open Windows Desktop Pill
+            </button>
+            <div className="flex gap-1.5 pt-0.5">
+              <input
+                type="text"
+                value={discordAppId}
+                onChange={(e) => {
+                  setDiscordAppId(e.target.value.replace(/\D+/g, ''));
+                  setDiscordSaved(false);
+                }}
+                placeholder="Discord App Client ID (Rich Presence)"
+                className="min-w-0 flex-1 rounded-lg border border-white/12 bg-black/30 px-2.5 py-1 text-[10.5px] text-white placeholder:text-white/35 focus:border-violet-400 focus:outline-none"
+              />
+              <button
+                type="button"
+                disabled={!discordAppId}
+                onClick={() => {
+                  window.open(`supermusic-island://discord/${discordAppId}`, '_self');
+                  setDiscordSaved(true);
+                }}
+                className="rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-[10.5px] font-semibold text-white transition hover:bg-white/20 disabled:opacity-40"
+              >
+                {discordSaved ? 'Linked!' : 'Link RPC'}
+              </button>
+            </div>
+          </>
+        ) : (
+          <p className="text-[10.5px] leading-relaxed text-white/55">
+            Top Mini-Bar floats across all browser tabs on macOS, Linux &amp; Windows. Standalone Desktop Pill + Discord RPC is currently Windows-only.
+          </p>
+        )}
+      </div>
 
       {/* Help & Guide Banner */}
       <div className="space-y-2 rounded-2xl border border-violet-400/25 bg-violet-500/12 p-3">
@@ -176,34 +236,6 @@ export function ToolsControls() {
           />
         }
       />
-
-      <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.04] p-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
-            <Sparkles size={14} className="text-violet-400" />
-            <span>Top Mini-Bar on All Tabs</span>
-          </div>
-          <ToggleSwitch
-            label="Top Mini-Bar on All Tabs"
-            checked={polish.hyperIsland}
-            onChange={(hyperIsland) => updatePolish({ hyperIsland })}
-          />
-        </div>
-        <p className="text-[11px] leading-relaxed text-white/60">
-          Shows a tiny music pill at top-center on every website. You can also
-          launch the optional Windows desktop mini-pill app:
-        </p>
-        <button
-          type="button"
-          onClick={() => {
-            window.open('supermusic-island://show', '_self');
-          }}
-          className="flex w-full items-center justify-center gap-2 rounded-lg border border-violet-400/30 bg-violet-500/20 py-1.5 text-[11px] font-semibold text-violet-100 transition hover:bg-violet-500/30"
-        >
-          <Monitor size={13} />
-          Open Windows Desktop Pill
-        </button>
-      </div>
 
       <div className="space-y-2 pt-1">
         <button

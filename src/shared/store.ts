@@ -16,10 +16,12 @@ import type {
   KeyCombo,
   KeybindActionId,
   KeybindSettings,
+  LastFmSettings,
   ListeningStats,
   LyricsData,
   NowPlayingState,
   PlayerUiState,
+  PlaylistFolder,
   PolishSettings,
   RuntimeMessage,
   SleepTimerState,
@@ -37,6 +39,7 @@ export const STORAGE_KEYS = {
   PALETTE: 'sm_palette',
   NOW_PLAYING: 'sm_now_playing',
   STATS: 'sm_stats',
+  PLAYLIST_FOLDERS: 'sm_playlist_folders',
   LYRICS_CACHE: 'sm_lyrics_cache_v2',
 } as const;
 
@@ -49,6 +52,7 @@ interface SuperMusicStoreState {
 
   // v2 in-page / live session UI states
   drawerOpen: boolean;
+  drawerTab: 'theme' | 'audio' | 'polish' | 'stats' | 'tools';
   stageOpen: boolean;
   commandPaletteOpen: boolean;
   pipOpen: boolean;
@@ -61,6 +65,8 @@ interface SuperMusicStoreState {
   lyricsLoading: boolean;
   lyricsRetryNonce: number;
   stats: ListeningStats;
+  playlistFolders: PlaylistFolder[];
+  normalizerGainDb: number;
 
   updateTheme: (patch: Partial<ThemeSettings>) => void;
   updateVisualizer: (patch: Partial<VisualizerSettings>) => void;
@@ -71,6 +77,7 @@ interface SuperMusicStoreState {
   updatePolish: (patch: Partial<PolishSettings>) => void;
   updateStage: (patch: Partial<StageSettings>) => void;
   updateUtilities: (patch: Partial<UtilitiesSettings>) => void;
+  updateLastFm: (patch: Partial<LastFmSettings>) => void;
   updateKeybinds: (patch: Partial<KeybindSettings>) => void;
   setKeybindShortcut: (action: KeybindActionId, combo: KeyCombo | null) => void;
   resetKeybinds: () => void;
@@ -79,6 +86,7 @@ interface SuperMusicStoreState {
   setNowPlaying: (patch: Partial<NowPlayingState>, persist?: boolean) => void;
   setPlayerUiState: (state: PlayerUiState) => void;
   setDrawerOpen: (open: boolean) => void;
+  setDrawerTab: (tab: 'theme' | 'audio' | 'polish' | 'stats' | 'tools') => void;
   setStageOpen: (open: boolean) => void;
   setCommandPaletteOpen: (open: boolean) => void;
   setPipOpen: (open: boolean) => void;
@@ -92,12 +100,15 @@ interface SuperMusicStoreState {
   requestLyricsRetry: () => void;
   setStats: (stats: ListeningStats, persist?: boolean) => void;
   resetStats: () => void;
+  setPlaylistFolders: (folders: PlaylistFolder[], persist?: boolean) => void;
+  setNormalizerGainDb: (db: number) => void;
   resetSettings: () => void;
 
   _applyExternalSettings: (settings: SuperMusicSettings) => void;
   _applyExternalPalette: (palette: ExtractedPalette) => void;
   _applyExternalNowPlaying: (nowPlaying: NowPlayingState) => void;
   _applyExternalStats: (stats: ListeningStats) => void;
+  _applyExternalFolders: (folders: PlaylistFolder[]) => void;
   _setHydrated: () => void;
 }
 
@@ -126,6 +137,7 @@ export const useSuperMusicStore = create<SuperMusicStoreState>((set, get) => ({
   hydrated: false,
 
   drawerOpen: false,
+  drawerTab: 'theme',
   stageOpen: false,
   commandPaletteOpen: false,
   pipOpen: false,
@@ -138,6 +150,8 @@ export const useSuperMusicStore = create<SuperMusicStoreState>((set, get) => ({
   lyricsLoading: false,
   lyricsRetryNonce: 0,
   stats: structuredClone(DEFAULT_STATS),
+  playlistFolders: [],
+  normalizerGainDb: 0,
 
   updateTheme: (patch) => {
     const next: SuperMusicSettings = {
@@ -243,6 +257,21 @@ export const useSuperMusicStore = create<SuperMusicStoreState>((set, get) => ({
     writeStorage(STORAGE_KEYS.SETTINGS, next);
   },
 
+  updateLastFm: (patch) => {
+    const next: SuperMusicSettings = {
+      ...get().settings,
+      utilities: {
+        ...get().settings.utilities,
+        lastfm: {
+          ...get().settings.utilities.lastfm,
+          ...patch,
+        },
+      },
+    };
+    set({ settings: next });
+    writeStorage(STORAGE_KEYS.SETTINGS, next);
+  },
+
   updateKeybinds: (patch) => {
     const cur = get().settings.utilities.keybinds;
     const next: SuperMusicSettings = {
@@ -331,6 +360,7 @@ export const useSuperMusicStore = create<SuperMusicStoreState>((set, get) => ({
   },
 
   setDrawerOpen: (drawerOpen) => set({ drawerOpen }),
+  setDrawerTab: (drawerTab) => set({ drawerTab }),
   setStageOpen: (stageOpen) => set({ stageOpen }),
   setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
   setPipOpen: (pipOpen) => set({ pipOpen }),
@@ -361,6 +391,15 @@ export const useSuperMusicStore = create<SuperMusicStoreState>((set, get) => ({
     set({ stats: fresh });
     writeStorage(STORAGE_KEYS.STATS, fresh);
   },
+
+  setPlaylistFolders: (playlistFolders, persist = true) => {
+    set({ playlistFolders });
+    if (persist) {
+      writeStorage(STORAGE_KEYS.PLAYLIST_FOLDERS, playlistFolders);
+    }
+  },
+
+  setNormalizerGainDb: (normalizerGainDb) => set({ normalizerGainDb }),
 
   resetSettings: () => {
     const fresh = structuredClone(DEFAULT_SETTINGS);
@@ -395,7 +434,12 @@ export const useSuperMusicStore = create<SuperMusicStoreState>((set, get) => ({
         tracks: stats?.tracks ?? {},
         artists: stats?.artists ?? {},
         dailySeconds: stats?.dailySeconds ?? {},
+        history: Array.isArray(stats?.history) ? stats.history : [],
       },
+    }),
+  _applyExternalFolders: (folders) =>
+    set({
+      playlistFolders: Array.isArray(folders) ? folders : [],
     }),
   _setHydrated: () => set({ hydrated: true }),
 }));
@@ -416,6 +460,7 @@ export function initStoreSync(): () => void {
       STORAGE_KEYS.PALETTE,
       STORAGE_KEYS.NOW_PLAYING,
       STORAGE_KEYS.STATS,
+      STORAGE_KEYS.PLAYLIST_FOLDERS,
     ],
     (result) => {
       const store = useSuperMusicStore.getState();
@@ -443,6 +488,11 @@ export function initStoreSync(): () => void {
       if (result[STORAGE_KEYS.STATS]) {
         store._applyExternalStats(
           result[STORAGE_KEYS.STATS] as ListeningStats
+        );
+      }
+      if (result[STORAGE_KEYS.PLAYLIST_FOLDERS]) {
+        store._applyExternalFolders(
+          result[STORAGE_KEYS.PLAYLIST_FOLDERS] as PlaylistFolder[]
         );
       }
       store._setHydrated();
@@ -486,6 +536,16 @@ export function initStoreSync(): () => void {
     const statsChange = changes[STORAGE_KEYS.STATS];
     if (statsChange?.newValue && !isRecentLocalEcho(STORAGE_KEYS.STATS)) {
       store._applyExternalStats(statsChange.newValue as ListeningStats);
+    }
+
+    const foldersChange = changes[STORAGE_KEYS.PLAYLIST_FOLDERS];
+    if (
+      foldersChange?.newValue &&
+      !isRecentLocalEcho(STORAGE_KEYS.PLAYLIST_FOLDERS)
+    ) {
+      store._applyExternalFolders(
+        foldersChange.newValue as PlaylistFolder[]
+      );
     }
   };
 

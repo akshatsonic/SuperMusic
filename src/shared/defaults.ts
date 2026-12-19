@@ -155,6 +155,9 @@ export const DEFAULT_SETTINGS: SuperMusicSettings = {
     cinemaMode: false,
     cinemaMediaView: 'video',
     cinemaArtistCollapsed: false,
+    playlistTools: true,
+    playlistFolders: true,
+    trueShuffle: false,
   },
   stage: {
     mediaView: 'cover',
@@ -192,6 +195,13 @@ export const DEFAULT_SETTINGS: SuperMusicSettings = {
       fadeOut: true,
     },
     keybinds: structuredClone(DEFAULT_KEYBINDS),
+    lastfm: {
+      enabled: false,
+      apiKey: '',
+      apiSecret: '',
+      sessionKey: '',
+      username: '',
+    },
   },
 };
 
@@ -233,6 +243,7 @@ export const DEFAULT_STATS: ListeningStats = {
   tracks: {},
   artists: {},
   dailySeconds: {},
+  history: [],
 };
 
 /**
@@ -292,6 +303,10 @@ export function mergeSettings(
           ...((partial.utilities?.keybinds?.shortcuts as KeybindSettings['shortcuts']) ??
             {}),
         },
+      },
+      lastfm: {
+        ...base.utilities.lastfm,
+        ...(partial.utilities?.lastfm ?? {}),
       },
     },
   };

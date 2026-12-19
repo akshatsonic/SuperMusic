@@ -6,9 +6,10 @@ Transform **YouTube Music** into a premium audio & visual platform — featuring
 
 ## Prerequisites
 
-- **Chrome, Brave, Edge, or any Chromium-based browser**
+- **Supported Operating Systems:** Windows 10/11, macOS, and Linux *(browser extension works across all three OSes; the native Desktop Island + Discord RPC companion is Windows-only)*
+- **Supported Browsers:** Google Chrome, Brave, Microsoft Edge, Opera, Vivaldi, Chromium (114+), and Mozilla Firefox (128+)
 - **Node.js 18+** and **npm** (to build the browser extension)
-- *(Optional — for the native Windows Desktop Island)* **Rust toolchain** ([rustup.rs](https://rustup.rs)) + **Microsoft Edge WebView2 Runtime** (pre-installed on Windows 10/11)
+- *(Optional — Windows-only native Desktop Island)* **Rust toolchain** ([rustup.rs](https://rustup.rs)) + **Microsoft Edge WebView2 Runtime** (pre-installed on Windows 10/11)
 
 ---
 
@@ -25,18 +26,21 @@ cd SuperMusic
 
 ```bash
 npm install
-npm run build
+npm run build            # Chrome / Brave / Edge / Opera / Vivaldi (.output/chrome-mv3)
+# OR for Firefox 128+:
+npm run build:firefox    # Firefox MV3 (.output/firefox-mv3)
 ```
 
-This compiles the MV3 extension into `.output/chrome-mv3/`.
+### Step 3: Load into Your Browser
 
-### Step 3: Load into Chrome / Brave / Edge
-
-1. Open your browser and go to `chrome://extensions` (or `brave://extensions` / `edge://extensions`).
-2. Enable **Developer mode** (top-right toggle).
-3. Click **Load unpacked**.
-4. Select the `.output/chrome-mv3` folder inside your cloned `SuperMusic` directory.
-5. Open [YouTube Music](https://music.youtube.com) — SuperMusic activates automatically and shows a quick 4-step welcome tour on your first visit.
+- **Chrome / Brave / Edge / Opera / Vivaldi / Chromium:**
+  1. Open `chrome://extensions` (or `brave://extensions` / `edge://extensions` / `opera://extensions`).
+  2. Enable **Developer mode**.
+  3. Click **Load unpacked** and select `.output/chrome-mv3/`.
+- **Firefox (128+):**
+  1. Open `about:debugging#/runtime/this-firefox`.
+  2. Click **Load Temporary Add-on…** and select `.output/firefox-mv3/manifest.json`.
+- Open [YouTube Music](https://music.youtube.com) — SuperMusic activates automatically and shows a quick 4-step welcome tour on your first visit.
 
 ---
 

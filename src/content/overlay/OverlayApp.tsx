@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  BarChart3,
   BookOpen,
   Bug,
   Command,
@@ -42,6 +43,7 @@ import {
   getChromeWebStoreReviewUrl,
   getMailtoUrl,
 } from '../../shared/links';
+import { detectHostOs, supportsDocumentPip } from '../../shared/platform';
 import { sendRuntimeMessage, useSuperMusicStore } from '../../shared/store';
 import type {
   EqPresetId,
@@ -56,9 +58,10 @@ import { MaximizedStage } from '../stage/MaximizedStage';
 import { ShareCardModal } from '../stage/ShareCardModal';
 import { useAudioEngine } from './AudioEngineContext';
 import { CommandPalette } from './CommandPalette';
+import { InPageStatsTab } from './InPageStatsTab';
 import { OnboardingTour } from './OnboardingTour';
 
-type DrawerTab = 'theme' | 'audio' | 'polish' | 'tools';
+type DrawerTab = 'theme' | 'audio' | 'polish' | 'stats' | 'tools';
 
 const SPICETIFY_SKIN_LIST: SpicetifySkinId[] = [
   'bloom',
@@ -120,9 +123,14 @@ function Toggle({
 
 export function OverlayApp() {
   const { t, dir } = useI18n();
+  const isWindows = detectHostOs() === 'windows';
+  const hasDocPip = supportsDocumentPip();
   const audioEngine = useAudioEngine();
-  const [tab, setTab] = useState<DrawerTab>('theme');
+  const tab = useSuperMusicStore((s) => s.drawerTab);
+  const setTab = useSuperMusicStore((s) => s.setDrawerTab);
   const [nowMs, setNowMs] = useState(Date.now());
+  const [discordAppId, setDiscordAppId] = useState('');
+  const [discordLinked, setDiscordLinked] = useState(false);
   const [shortcutToast, setShortcutToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const suppressedCodeRef = useRef<{ code: string; until: number } | null>(null);
@@ -135,6 +143,7 @@ export function OverlayApp() {
   const palette = useSuperMusicStore((s) => s.palette);
   const nowPlaying = useSuperMusicStore((s) => s.nowPlaying);
   const open = useSuperMusicStore((s) => s.drawerOpen);
+  const normalizerGainDb = useSuperMusicStore((s) => s.normalizerGainDb);
   const stageOpen = useSuperMusicStore((s) => s.stageOpen);
   const commandPaletteOpen = useSuperMusicStore((s) => s.commandPaletteOpen);
   const shareCardOpen = useSuperMusicStore((s) => s.shareCardOpen);
@@ -448,6 +457,7 @@ export function OverlayApp() {
                     ['theme', t('tabLook'), Palette],
                     ['audio', t('tabSound'), Activity],
                     ['polish', t('tabFeatures'), Wand2],
+                    ['stats', t('tabStats'), BarChart3],
                     ['tools', t('tabTools'), Wrench],
                   ] as const
                 ).map(([id, label, Icon]) => (
@@ -918,14 +928,16 @@ export function OverlayApp() {
                     <div className="sm-row">
                       <div className="sm-row-text">
                         <span className="sm-row-title">
-                          Loudness Normalization
+                          {settings.audio.normalize
+                            ? `Smart Volume Normalizer (${normalizerGainDb >= 0 ? '+' : ''}${normalizerGainDb.toFixed(1)} dB)`
+                            : 'Smart Volume Normalizer'}
                         </span>
                         <span className="sm-row-sub">
-                          Gentle dynamic compressor
+                          Boosts quiet songs &amp; tames loud peaks evenly
                         </span>
                       </div>
                       <Toggle
-                        label="Loudness Normalization"
+                        label="Smart Volume Normalizer"
                         checked={settings.audio.normalize}
                         onChange={(normalize) => updateAudio({ normalize })}
                       />
@@ -935,6 +947,60 @@ export function OverlayApp() {
 
                 {tab === 'polish' && (
                   <>
+                    <div className="sm-row">
+                      <div className="sm-row-text">
+                        <span className="sm-row-title">
+                          Playlist Search, Sort &amp; Duplicates
+                        </span>
+                        <span className="sm-row-sub">
+                          Search inside playlists, sort &amp; spot duplicate songs
+                        </span>
+                      </div>
+                      <Toggle
+                        label="Playlist Search, Sort & Duplicates"
+                        checked={settings.polish.playlistTools}
+                        onChange={(playlistTools) =>
+                          updatePolish({ playlistTools })
+                        }
+                      />
+                    </div>
+
+                    <div className="sm-row">
+                      <div className="sm-row-text">
+                        <span className="sm-row-title">
+                          Sidebar Playlist Folders
+                        </span>
+                        <span className="sm-row-sub">
+                          Group library playlists into collapsible folders
+                        </span>
+                      </div>
+                      <Toggle
+                        label="Sidebar Playlist Folders"
+                        checked={settings.polish.playlistFolders}
+                        onChange={(playlistFolders) =>
+                          updatePolish({ playlistFolders })
+                        }
+                      />
+                    </div>
+
+                    <div className="sm-row">
+                      <div className="sm-row-text">
+                        <span className="sm-row-title">
+                          True Fisher-Yates Shuffle
+                        </span>
+                        <span className="sm-row-sub">
+                          Unbiased random order across every loaded queue song
+                        </span>
+                      </div>
+                      <Toggle
+                        label="True Fisher-Yates Shuffle"
+                        checked={settings.polish.trueShuffle}
+                        onChange={(trueShuffle) =>
+                          updatePolish({ trueShuffle })
+                        }
+                      />
+                    </div>
+
                     <div className="sm-row">
                       <div className="sm-row-text">
                         <span className="sm-row-title">HyperOS Top Island</span>
@@ -953,7 +1019,7 @@ export function OverlayApp() {
 
                     <div className="sm-row">
                       <div className="sm-row-text">
-                        <span className="sm-row-title">Ad & Promo Blocker</span>
+                        <span className="sm-row-title">Ad &amp; Promo Blocker</span>
                         <span className="sm-row-sub">
                           Block ad domains, hide overlays & auto-skip
                         </span>
@@ -1129,6 +1195,8 @@ export function OverlayApp() {
                   </>
                 )}
 
+                {tab === 'stats' && <InPageStatsTab />}
+
                 {tab === 'tools' && (
                   <>
                     <LanguageSelector overlayStyle />
@@ -1261,27 +1329,64 @@ export function OverlayApp() {
                       )}
                     </button>
 
-                    <button
-                      type="button"
-                      className="sm-action-btn"
-                      onClick={() => {
-                        window.location.href = 'supermusic-island://show';
-                      }}
-                    >
-                      <Monitor size={14} />
-                      Open Windows Desktop Pill
-                    </button>
+                    {isWindows && (
+                      <>
+                        <button
+                          type="button"
+                          className="sm-action-btn"
+                          onClick={() => {
+                            window.location.href = 'supermusic-island://show';
+                          }}
+                        >
+                          <Monitor size={14} />
+                          Open Windows Desktop Pill
+                        </button>
 
-                    <button
-                      type="button"
-                      className="sm-action-btn"
-                      onClick={() => setPipOpen(!pipOpen)}
-                    >
-                      <PictureInPicture2 size={14} />
-                      {pipOpen
-                        ? 'Close Mini Window'
-                        : `Mini Floating Window${getShortcutHint(settings.utilities.keybinds, 'togglePip')}`}
-                    </button>
+                        <div className="sm-stats-card" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                          <div style={{ fontSize: '11px', fontWeight: 700, color: '#fff' }}>
+                            Discord Rich Presence (Desktop Island)
+                          </div>
+                          <div style={{ display: 'flex', gap: '6px' }}>
+                            <input
+                              type="text"
+                              value={discordAppId}
+                              onChange={(e) => {
+                                setDiscordAppId(e.target.value.replace(/\D+/g, ''));
+                                setDiscordLinked(false);
+                              }}
+                              placeholder="Discord App Client ID"
+                              className="sm-stats-input"
+                              style={{ paddingLeft: '10px', flex: 1, minWidth: 0 }}
+                            />
+                            <button
+                              type="button"
+                              disabled={!discordAppId}
+                              onClick={() => {
+                                window.location.href = `supermusic-island://discord/${discordAppId}`;
+                                setDiscordLinked(true);
+                              }}
+                              className="sm-chip sm-chip--active"
+                              style={{ cursor: discordAppId ? 'pointer' : 'not-allowed', opacity: discordAppId ? 1 : 0.45 }}
+                            >
+                              {discordLinked ? 'Linked!' : 'Link RPC'}
+                            </button>
+                          </div>
+                        </div>
+                      </>
+                    )}
+
+                    {hasDocPip && (
+                      <button
+                        type="button"
+                        className="sm-action-btn"
+                        onClick={() => setPipOpen(!pipOpen)}
+                      >
+                        <PictureInPicture2 size={14} />
+                        {pipOpen
+                          ? 'Close Mini Window'
+                          : `Mini Floating Window${getShortcutHint(settings.utilities.keybinds, 'togglePip')}`}
+                      </button>
+                    )}
 
                     <button
                       type="button"

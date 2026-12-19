@@ -39,7 +39,8 @@ export class StatsTracker {
     if (!video || video.paused || video.ended) return;
 
     const store = useSuperMusicStore.getState();
-    const { title, artist, artworkUrl, hiResArtworkUrl } = store.nowPlaying;
+    const { title, artist, artworkUrl, hiResArtworkUrl, videoId } =
+      store.nowPlaying;
     if (!title || title === 'Ready for Music') return;
 
     const sig = `${title.toLowerCase()}::${artist.toLowerCase()}`;
@@ -62,6 +63,7 @@ export class StatsTracker {
         title,
         artist,
         artworkUrl: hiResArtworkUrl || artworkUrl,
+        videoId,
       },
       deltaSec,
       shouldIncrementPlay

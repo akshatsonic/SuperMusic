@@ -1,11 +1,13 @@
 import { createRoot, type Root } from 'react-dom/client';
 import {
   Activity,
+  BarChart3,
   Clapperboard,
   Command,
   HelpCircle,
   Maximize2,
   PictureInPicture2,
+  Shuffle,
 } from 'lucide-react';
 import { SuperMusicLogo } from '../../components/SuperMusicLogo';
 import {
@@ -13,10 +15,12 @@ import {
   UI_FONT_FAMILY,
 } from '../../lib/fonts/fontLoader';
 import { getShortcutHint } from '../../shared/keybinds';
+import { supportsDocumentPip } from '../../shared/platform';
 import { useSuperMusicStore } from '../../shared/store';
 
 const NAV_EMBED_ID = 'sm-nav-embed';
 const PLAYERBAR_EMBED_ID = 'sm-playerbar-embed';
+const GUIDE_STATS_EMBED_ID = 'sm-guide-stats-embed';
 
 const EMBED_CSS = /* css */ `
   :host {
@@ -96,7 +100,68 @@ const EMBED_CSS = /* css */ `
     background: var(--sm-vibrant, #a855f7);
     box-shadow: 0 0 8px var(--sm-vibrant, #a855f7);
   }
+  .sm-guide-item {
+    width: 100%;
+    height: 44px;
+    padding: 0 16px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--sm-ink-1, #f8fafc);
+    font-size: 14px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    cursor: pointer;
+    text-align: left;
+    transition: background 140ms ease, color 140ms ease;
+  }
+  .sm-guide-item:hover {
+    background: var(--sm-pill-bg, rgb(255 255 255 / 0.1));
+  }
+  .sm-guide-item--active {
+    background: var(--sm-pill-hover, rgb(255 255 255 / 0.14));
+    font-weight: 700;
+  }
+  .sm-guide-item--mini {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    height: 58px;
+    padding: 6px 4px;
+    font-size: 10px;
+  }
 `;
+
+function GuideStatsButton({ mini }: { mini: boolean }) {
+  const drawerOpen = useSuperMusicStore((s) => s.drawerOpen);
+  const drawerTab = useSuperMusicStore((s) => s.drawerTab);
+  const setDrawerOpen = useSuperMusicStore((s) => s.setDrawerOpen);
+  const setDrawerTab = useSuperMusicStore((s) => s.setDrawerTab);
+  const active = drawerOpen && drawerTab === 'stats';
+
+  return (
+    <button
+      type="button"
+      className={`sm-guide-item ${active ? 'sm-guide-item--active' : ''} ${
+        mini ? 'sm-guide-item--mini' : ''
+      }`}
+      title="Open SuperMusic Listening Stats & History"
+      onClick={() => {
+        if (active) {
+          setDrawerOpen(false);
+        } else {
+          setDrawerTab('stats');
+          setDrawerOpen(true);
+        }
+      }}
+    >
+      <BarChart3 size={20} strokeWidth={2} style={{ flexShrink: 0 }} />
+      <span>Stats</span>
+    </button>
+  );
+}
 
 function NavBarControls() {
   const drawerOpen = useSuperMusicStore((s) => s.drawerOpen);
@@ -152,6 +217,7 @@ function NavBarControls() {
 function PlayerBarControls() {
   const vizEnabled = useSuperMusicStore((s) => s.settings.visualizer.enabled);
   const cinemaMode = useSuperMusicStore((s) => s.settings.polish.cinemaMode);
+  const trueShuffle = useSuperMusicStore((s) => s.settings.polish.trueShuffle);
   const keybinds = useSuperMusicStore((s) => s.settings.utilities.keybinds);
   const pipOpen = useSuperMusicStore((s) => s.pipOpen);
   const stageOpen = useSuperMusicStore((s) => s.stageOpen);
@@ -178,6 +244,19 @@ function PlayerBarControls() {
       <button
         type="button"
         className={`sm-native-icon-btn ${
+          trueShuffle ? 'sm-native-icon-btn--active' : ''
+        }`}
+        title={`True Fisher-Yates Shuffle (${trueShuffle ? 'ON' : 'OFF'})`}
+        aria-label="True Fisher-Yates Shuffle"
+        aria-pressed={trueShuffle}
+        onClick={() => updatePolish({ trueShuffle: !trueShuffle })}
+      >
+        <Shuffle size={16} />
+      </button>
+
+      <button
+        type="button"
+        className={`sm-native-icon-btn ${
           vizEnabled ? 'sm-native-icon-btn--active' : ''
         }`}
         title={`Music Visuals${getShortcutHint(keybinds, 'toggleVisualizer')}`}
@@ -186,16 +265,18 @@ function PlayerBarControls() {
         <Activity size={17} />
       </button>
 
-      <button
-        type="button"
-        className={`sm-native-icon-btn ${
-          pipOpen ? 'sm-native-icon-btn--active' : ''
-        }`}
-        title={`Mini Floating Window${getShortcutHint(keybinds, 'togglePip')}`}
-        onClick={() => setPipOpen(!pipOpen)}
-      >
-        <PictureInPicture2 size={17} />
-      </button>
+      {supportsDocumentPip() && (
+        <button
+          type="button"
+          className={`sm-native-icon-btn ${
+            pipOpen ? 'sm-native-icon-btn--active' : ''
+          }`}
+          title={`Mini Floating Window${getShortcutHint(keybinds, 'togglePip')}`}
+          onClick={() => setPipOpen(!pipOpen)}
+        >
+          <PictureInPicture2 size={17} />
+        </button>
+      )}
 
       <button
         type="button"
@@ -229,6 +310,9 @@ export class YtmNativeEmbeds {
   private navHost: HTMLElement | null = null;
   private barRoot: Root | null = null;
   private barHost: HTMLElement | null = null;
+  private guideRoot: Root | null = null;
+  private guideHost: HTMLElement | null = null;
+  private lastGuideMini: boolean | null = null;
   private pollId: number | null = null;
   private onNav: (() => void) | null = null;
   private destroyed = false;
@@ -237,7 +321,11 @@ export class YtmNativeEmbeds {
     this.mountAll();
 
     this.onNav = () => {
-      if (!this.navHost?.isConnected || !this.barHost?.isConnected) {
+      if (
+        !this.navHost?.isConnected ||
+        !this.barHost?.isConnected ||
+        !this.guideHost?.isConnected
+      ) {
         this.mountAll();
       }
     };
@@ -245,10 +333,16 @@ export class YtmNativeEmbeds {
     window.addEventListener('popstate', this.onNav);
 
     this.pollId = window.setInterval(() => {
-      if (!this.navHost?.isConnected || !this.barHost?.isConnected) {
+      const miniNow = this.isMiniGuide();
+      if (
+        !this.navHost?.isConnected ||
+        !this.barHost?.isConnected ||
+        !this.guideHost?.isConnected ||
+        miniNow !== this.lastGuideMini
+      ) {
         this.mountAll();
       }
-    }, 2500);
+    }, 1500);
   }
 
   destroy(): void {
@@ -265,6 +359,8 @@ export class YtmNativeEmbeds {
     this.navHost?.remove();
     this.barRoot?.unmount();
     this.barHost?.remove();
+    this.guideRoot?.unmount();
+    this.guideHost?.remove();
   }
 
   isMounted(): boolean {
@@ -275,6 +371,54 @@ export class YtmNativeEmbeds {
     if (this.destroyed) return;
     this.ensureNavEmbed();
     this.ensurePlayerBarEmbed();
+    this.ensureGuideStatsEmbed();
+  }
+
+  private isMiniGuide(): boolean {
+    const layout = document.querySelector('ytmusic-app-layout');
+    return Boolean(layout?.hasAttribute('is-guide-collapsed'));
+  }
+
+  private ensureGuideStatsEmbed(): void {
+    const items = document.querySelector<HTMLElement>(
+      'ytmusic-guide-renderer ytmusic-guide-section-renderer:first-child #items'
+    );
+    if (!items) return;
+
+    const mini = this.isMiniGuide();
+    if (this.guideHost?.isConnected && items.contains(this.guideHost)) {
+      if (this.lastGuideMini !== mini) {
+        this.lastGuideMini = mini;
+        this.guideRoot?.render(<GuideStatsButton mini={mini} />);
+      }
+      return;
+    }
+
+    document.getElementById(GUIDE_STATS_EMBED_ID)?.remove();
+    this.guideRoot?.unmount();
+
+    const host = document.createElement('div');
+    host.id = GUIDE_STATS_EMBED_ID;
+    host.style.display = 'block';
+    host.style.boxSizing = 'border-box';
+    host.style.width = '100%';
+    host.style.maxWidth = '100%';
+    host.style.padding = mini ? '0 4px' : '0 8px';
+
+    const shadow = host.attachShadow({ mode: 'open' });
+    const fontCss = ensureShadowPlusJakartaCss(document);
+    const style = document.createElement('style');
+    style.textContent = `${fontCss}\n${EMBED_CSS}`;
+    const mount = document.createElement('div');
+    shadow.append(style, mount);
+
+    items.appendChild(host);
+    const root = createRoot(mount);
+    root.render(<GuideStatsButton mini={mini} />);
+
+    this.guideHost = host;
+    this.guideRoot = root;
+    this.lastGuideMini = mini;
   }
 
   private ensureNavEmbed(): void {

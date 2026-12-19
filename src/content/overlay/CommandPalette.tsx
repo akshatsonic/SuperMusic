@@ -94,6 +94,27 @@ export function CommandPalette() {
           }),
       },
       {
+        id: 'true-shuffle-toggle',
+        label: 'Toggle True Fisher-Yates Queue Shuffle',
+        category: 'Playlists',
+        keywords: 'true shuffle random playlist queue fisher yates',
+        run: () =>
+          updatePolish({
+            trueShuffle:
+              !useSuperMusicStore.getState().settings.polish.trueShuffle,
+          }),
+      },
+      {
+        id: 'smart-normalizer-toggle',
+        label: 'Toggle Smart Loudness Normalizer',
+        category: 'Audio',
+        keywords: 'volume normalize loudness quiet loud balance steady',
+        run: () =>
+          updateAudio({
+            normalize: !useSuperMusicStore.getState().settings.audio.normalize,
+          }),
+      },
+      {
         id: 'skin-bloom',
         label: 'Spicetify Skin: Bloom Glass',
         category: 'Spicetify',

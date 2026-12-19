@@ -28,12 +28,14 @@ const CMD_TOGGLE_SHOW: usize = 1001;
 const CMD_AUTO_HIDE: usize = 1002;
 const CMD_RECENTER: usize = 1003;
 const CMD_AUTOSTART: usize = 1004;
+const CMD_DISCORD_RPC: usize = 1006;
 const CMD_QUIT: usize = 1005;
 
 #[derive(Debug, Clone, Copy)]
 pub enum TrayAction {
     ToggleShow,
     ToggleAutoHide,
+    ToggleDiscordRpc,
     Recenter,
     Quit,
 }
@@ -42,6 +44,7 @@ struct TrayContext {
     callback: Box<dyn Fn(TrayAction) + Send + Sync>,
     auto_hide: Arc<AtomicBool>,
     visible: Arc<AtomicBool>,
+    discord_rpc: Arc<AtomicBool>,
 }
 
 static TRAY_CTX: OnceLock<TrayContext> = OnceLock::new();
@@ -167,6 +170,11 @@ unsafe extern "system" fn tray_wnd_proc(
                         (ctx.callback)(TrayAction::Recenter);
                     }
                 }
+                CMD_DISCORD_RPC => {
+                    if let Some(ctx) = TRAY_CTX.get() {
+                        (ctx.callback)(TrayAction::ToggleDiscordRpc);
+                    }
+                }
                 CMD_AUTOSTART => {
                     let next = !autostart::is_enabled();
                     let _ = autostart::set_enabled(next);
@@ -194,15 +202,16 @@ unsafe fn show_context_menu(hwnd: HWND) {
         return;
     };
 
-    let (is_visible, is_auto_hide) = TRAY_CTX
+    let (is_visible, is_auto_hide, is_discord) = TRAY_CTX
         .get()
         .map(|c| {
             (
                 c.visible.load(Ordering::Relaxed),
                 c.auto_hide.load(Ordering::Relaxed),
+                c.discord_rpc.load(Ordering::Relaxed),
             )
         })
-        .unwrap_or((true, false));
+        .unwrap_or((true, false, true));
     let is_autostart = autostart::is_enabled();
 
     let lbl_toggle = to_wide(if is_visible {
@@ -211,6 +220,7 @@ unsafe fn show_context_menu(hwnd: HWND) {
         "Show HyperOS Island"
     });
     let lbl_autohide = to_wide("Auto-Hide When Idle");
+    let lbl_discord = to_wide("Discord Rich Presence");
     let lbl_recenter = to_wide("Snap to Top-Center");
     let lbl_autostart = to_wide("Start with Windows");
     let lbl_quit = to_wide("Quit SuperMusic Island");
@@ -221,6 +231,12 @@ unsafe fn show_context_menu(hwnd: HWND) {
         MF_STRING | if is_auto_hide { MF_CHECKED } else { MF_UNCHECKED },
         CMD_AUTO_HIDE,
         PCWSTR(lbl_autohide.as_ptr()),
+    );
+    let _ = AppendMenuW(
+        hmenu,
+        MF_STRING | if is_discord { MF_CHECKED } else { MF_UNCHECKED },
+        CMD_DISCORD_RPC,
+        PCWSTR(lbl_discord.as_ptr()),
     );
     let _ = AppendMenuW(
         hmenu,
@@ -256,6 +272,7 @@ unsafe fn show_context_menu(hwnd: HWND) {
 pub fn spawn_tray<F>(
     visible: Arc<AtomicBool>,
     auto_hide: Arc<AtomicBool>,
+    discord_rpc: Arc<AtomicBool>,
     on_action: F,
 ) where
     F: Fn(TrayAction) + Send + Sync + 'static,
@@ -264,6 +281,7 @@ pub fn spawn_tray<F>(
         callback: Box::new(on_action),
         auto_hide,
         visible,
+        discord_rpc,
     });
 
     thread::spawn(|| unsafe {

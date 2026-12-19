@@ -225,9 +225,13 @@ export function executePlayerCommand(
       break;
     }
     case 'next': {
-      document
-        .querySelector<HTMLElement>('ytmusic-player-bar .next-button')
-        ?.click();
+      if (document.documentElement.dataset.smTrueShuffleActive) {
+        window.dispatchEvent(new CustomEvent('sm-true-shuffle-next'));
+      } else {
+        document
+          .querySelector<HTMLElement>('ytmusic-player-bar .next-button')
+          ?.click();
+      }
       break;
     }
     case 'previous': {

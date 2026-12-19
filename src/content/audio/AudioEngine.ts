@@ -3,6 +3,11 @@ import {
   computeMashupTriggerLeadSec,
 } from '../../lib/audio/crossfadeRingBuffer';
 import { createSyntheticImpulseResponse } from '../../lib/audio/impulse';
+import {
+  computeByteTimeDomainRms,
+  gainToDecibels,
+  stepNormalizerGain,
+} from '../../lib/audio/loudnessNormalizer';
 import { computeTrackFadeGain } from '../../lib/audio/trackFadeCurve';
 import { EQ_BAND_FREQUENCIES } from '../../shared/defaults';
 import { useSuperMusicStore } from '../../shared/store';
@@ -30,6 +35,12 @@ export class AudioEngine {
   private dryGain: GainNode | null = null;
   private wetGain: GainNode | null = null;
   private convolver: ConvolverNode | null = null;
+
+  // Smart Loudness Normalizer pre-limiter makeup gain
+  private normalizerGain: GainNode | null = null;
+  private currentNormGain = 1;
+  private normTimerId: number | null = null;
+  private normSampleBuf = new Uint8Array(1024);
 
   // Dedicated transition gain for smooth track fade-in / fade-out (never fights user volume slider)
   private transitionGain: GainNode | null = null;
@@ -120,6 +131,10 @@ export class AudioEngine {
     this.tailRing?.clear();
     if (this.pollId !== null) {
       window.clearInterval(this.pollId);
+    }
+    if (this.normTimerId !== null) {
+      window.clearInterval(this.normTimerId);
+      this.normTimerId = null;
     }
     if (this.fadeTimerId !== null) {
       window.clearInterval(this.fadeTimerId);
@@ -229,8 +244,24 @@ export class AudioEngine {
     if (Math.abs(video.playbackRate - clampedRate) > 0.005) {
       video.playbackRate = clampedRate;
     }
-    if ('preservesPitch' in video && video.preservesPitch !== preservesPitch) {
-      video.preservesPitch = preservesPitch;
+    const media = video as HTMLVideoElement & {
+      mozPreservesPitch?: boolean;
+      webkitPreservesPitch?: boolean;
+    };
+    if ('preservesPitch' in media && media.preservesPitch !== preservesPitch) {
+      media.preservesPitch = preservesPitch;
+    }
+    if (
+      'mozPreservesPitch' in media &&
+      media.mozPreservesPitch !== preservesPitch
+    ) {
+      media.mozPreservesPitch = preservesPitch;
+    }
+    if (
+      'webkitPreservesPitch' in media &&
+      media.webkitPreservesPitch !== preservesPitch
+    ) {
+      media.webkitPreservesPitch = preservesPitch;
     }
   }
 
@@ -280,18 +311,76 @@ export class AudioEngine {
     if (this.compressor && this.ctx) {
       const now = this.ctx.currentTime;
       if (audio.normalize) {
-        this.compressor.threshold.setTargetAtTime(-20, now, 0.02);
-        this.compressor.knee.setTargetAtTime(18, now, 0.02);
-        this.compressor.ratio.setTargetAtTime(4, now, 0.02);
-        this.compressor.attack.setTargetAtTime(0.005, now, 0.02);
-        this.compressor.release.setTargetAtTime(0.22, now, 0.02);
+        // Gentle true-peak safety limiter so boosting quiet tracks never clips
+        this.compressor.threshold.setTargetAtTime(-3, now, 0.02);
+        this.compressor.knee.setTargetAtTime(6, now, 0.02);
+        this.compressor.ratio.setTargetAtTime(12, now, 0.02);
+        this.compressor.attack.setTargetAtTime(0.002, now, 0.02);
+        this.compressor.release.setTargetAtTime(0.18, now, 0.02);
       } else {
         this.compressor.threshold.setTargetAtTime(0, now, 0.02);
         this.compressor.ratio.setTargetAtTime(1, now, 0.02);
       }
     }
 
+    this.syncNormalizerLoop();
     this.syncFadeLoop();
+  }
+
+  private syncNormalizerLoop(): void {
+    const { normalize } = useSuperMusicStore.getState().settings.audio;
+
+    if (!normalize) {
+      if (this.normTimerId !== null) {
+        window.clearInterval(this.normTimerId);
+        this.normTimerId = null;
+      }
+      this.currentNormGain = 1;
+      if (this.ctx && this.normalizerGain) {
+        this.normalizerGain.gain.setTargetAtTime(1, this.ctx.currentTime, 0.05);
+      }
+      useSuperMusicStore.getState().setNormalizerGainDb(0);
+      return;
+    }
+
+    if (this.normTimerId === null) {
+      this.normTimerId = window.setInterval(() => {
+        this.updateSmartNormalizer();
+      }, 180);
+    }
+  }
+
+  private updateSmartNormalizer(): void {
+    if (!this.ctx || !this.normalizerGain || !this.beatAnalyser) return;
+    const { normalize } = useSuperMusicStore.getState().settings.audio;
+    if (!normalize) return;
+
+    const video = getVideoElement();
+    if (!video || video.paused || video.ended || isAdPlaying()) return;
+
+    if (this.normSampleBuf.length !== this.beatAnalyser.fftSize) {
+      this.normSampleBuf = new Uint8Array(this.beatAnalyser.fftSize);
+    }
+    this.beatAnalyser.getByteTimeDomainData(this.normSampleBuf);
+    const rms = computeByteTimeDomainRms(this.normSampleBuf);
+
+    // Compensate for current applied normalizer gain so we estimate pre-gain loudness
+    const preGainRms = rms / Math.max(0.5, this.currentNormGain);
+    this.currentNormGain = stepNormalizerGain(
+      this.currentNormGain,
+      preGainRms,
+      true
+    );
+
+    this.normalizerGain.gain.setTargetAtTime(
+      this.currentNormGain,
+      this.ctx.currentTime,
+      0.14
+    );
+    const db = gainToDecibels(this.currentNormGain);
+    if (Math.abs(db - useSuperMusicStore.getState().normalizerGainDb) >= 0.3) {
+      useSuperMusicStore.getState().setNormalizerGainDb(db);
+    }
   }
 
   private syncFadeLoop(): void {
@@ -480,7 +569,11 @@ export class AudioEngine {
             this.ctx.currentTime,
             0.025
           );
-          executePlayerCommand('next');
+          if (state.settings.polish.trueShuffle) {
+            window.dispatchEvent(new CustomEvent('sm-true-shuffle-next'));
+          } else {
+            executePlayerCommand('next');
+          }
           return;
         }
       }
@@ -580,12 +673,16 @@ export class AudioEngine {
       this.convolver = ctx.createConvolver();
       this.convolver.buffer = createSyntheticImpulseResponse(ctx, 2.6, 2.8);
 
+      // Smart Loudness Normalizer -> Safety Peak Limiter
+      this.normalizerGain = ctx.createGain();
+      this.normalizerGain.gain.value = 1;
       merger.connect(this.dryGain);
       merger.connect(this.convolver);
       this.convolver.connect(this.wetGain);
 
-      this.dryGain.connect(this.compressor);
-      this.wetGain.connect(this.compressor);
+      this.dryGain.connect(this.normalizerGain);
+      this.wetGain.connect(this.normalizerGain);
+      this.normalizerGain.connect(this.compressor);
 
       // Dedicated transition GainNode feeds both analysers and output so visualizers & audio fade smoothly together
       this.transitionGain = ctx.createGain();

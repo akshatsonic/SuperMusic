@@ -79,6 +79,51 @@ export function PolishControls() {
 
       <div>
         <div className="mb-1.5 text-[10px] font-bold tracking-wider text-white/45 uppercase">
+          Playlists &amp; True Shuffle
+        </div>
+        <div className="space-y-2">
+          <SettingRow
+            title="Playlist Search, Sort &amp; Duplicates"
+            subtitle="Filter tracks, sort A-Z/duration &amp; highlight duplicates"
+            right={
+              <ToggleSwitch
+                label="Playlist Search, Sort & Duplicates"
+                checked={polish.playlistTools}
+                onChange={(playlistTools) => updatePolish({ playlistTools })}
+              />
+            }
+          />
+
+          <SettingRow
+            title="Sidebar Playlist Folders"
+            subtitle="Group your library playlists into collapsible folders"
+            right={
+              <ToggleSwitch
+                label="Sidebar Playlist Folders"
+                checked={polish.playlistFolders}
+                onChange={(playlistFolders) =>
+                  updatePolish({ playlistFolders })
+                }
+              />
+            }
+          />
+
+          <SettingRow
+            title="True Fisher-Yates Shuffle"
+            subtitle="Unbiased random order across every loaded queue song"
+            right={
+              <ToggleSwitch
+                label="True Fisher-Yates Shuffle"
+                checked={polish.trueShuffle}
+                onChange={(trueShuffle) => updatePolish({ trueShuffle })}
+              />
+            }
+          />
+        </div>
+      </div>
+
+      <div>
+        <div className="mb-1.5 text-[10px] font-bold tracking-wider text-white/45 uppercase">
           Block Ads &amp; Clutter
         </div>
         <div className="space-y-2">

@@ -6,13 +6,17 @@ import { VisualizerCanvas } from '../content/audio/VisualizerCanvas';
 import { CinemaStudioController } from '../content/cinema/CinemaStudioController';
 import { AdBlocker } from '../content/dom/AdBlocker';
 import { MediaSync } from '../content/dom/MediaSync';
+import { PlaylistEnhancer } from '../content/dom/PlaylistEnhancer';
+import { PlaylistFoldersController } from '../content/dom/PlaylistFoldersController';
 import { SleepTimerController } from '../content/dom/SleepTimerController';
+import { TrueShuffleController } from '../content/dom/TrueShuffleController';
 import { VideoAmbienceSync } from '../content/dom/VideoAmbienceSync';
 import { YtmNativeEmbeds } from '../content/dom/YtmNativeEmbeds';
 import { executePlayerCommand } from '../content/dom/ytmSelectors';
 import { LyricsService } from '../content/lyrics/LyricsService';
 import { AudioEngineContext } from '../content/overlay/AudioEngineContext';
 import { OverlayApp } from '../content/overlay/OverlayApp';
+import { LastFmScrobbler } from '../content/stats/LastFmScrobbler';
 import { StatsTracker } from '../content/stats/StatsTracker';
 import { PageBeatReactor } from '../content/theme/PageBeatReactor';
 import { ThemeManager } from '../content/theme/ThemeManager';
@@ -41,6 +45,10 @@ export default defineContentScript({
     const videoAmbienceSync = new VideoAmbienceSync();
     const adBlocker = new AdBlocker();
     const cinemaStudio = new CinemaStudioController();
+    const playlistEnhancer = new PlaylistEnhancer();
+    const playlistFolders = new PlaylistFoldersController();
+    const trueShuffle = new TrueShuffleController();
+    const lastFmScrobbler = new LastFmScrobbler();
 
     themeManager.start();
     mediaSync.start();
@@ -54,6 +62,10 @@ export default defineContentScript({
     videoAmbienceSync.start();
     adBlocker.start();
     cinemaStudio.start();
+    playlistEnhancer.start();
+    playlistFolders.start();
+    trueShuffle.start();
+    lastFmScrobbler.start();
 
     const onRuntimeMessage = (message: RuntimeMessage) => {
       if (!message || typeof message !== 'object') return;
@@ -91,6 +103,10 @@ export default defineContentScript({
 
     ctx.onInvalidated(() => {
       chrome.runtime.onMessage.removeListener(onRuntimeMessage);
+      lastFmScrobbler.destroy();
+      trueShuffle.destroy();
+      playlistFolders.destroy();
+      playlistEnhancer.destroy();
       cinemaStudio.destroy();
       adBlocker.destroy();
       videoAmbienceSync.destroy();
