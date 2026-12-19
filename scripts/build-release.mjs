@@ -154,22 +154,18 @@ function writeMultiResIco(outPath) {
 
 mkdirSync(RELEASE_DIR, { recursive: true });
 
-// Clean up any stale huge sources zip in .output
+// Clean up any stale zips in .output before building
 if (existsSync(OUTPUT_DIR)) {
   for (const name of readdirSync(OUTPUT_DIR)) {
-    if (name.endsWith('-sources.zip')) {
+    if (name.endsWith('.zip')) {
       rmSync(join(OUTPUT_DIR, name), { force: true });
     }
   }
 }
 
-// 1. Ensure extension builds & desktop island exist
-if (!existsSync(join(OUTPUT_DIR, 'chrome-mv3', 'manifest.json'))) {
-  run('npm run build');
-}
-if (!existsSync(join(OUTPUT_DIR, 'firefox-mv3', 'manifest.json'))) {
-  run('npx wxt build -b firefox --mv3');
-}
+// 1. Build fresh extension bundles & ensure desktop island release binary exists
+run('npm run build');
+run('npx wxt build -b firefox --mv3');
 if (!existsSync(join(ISLAND_RELEASE_DIR, 'SuperMusicIsland.exe'))) {
   run('cargo build --release', join(ROOT, 'desktop-island'));
 }

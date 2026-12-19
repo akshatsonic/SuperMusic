@@ -16,7 +16,6 @@ import type {
   KeyCombo,
   KeybindActionId,
   KeybindSettings,
-  LastFmSettings,
   ListeningStats,
   LyricsData,
   NowPlayingState,
@@ -77,7 +76,6 @@ interface SuperMusicStoreState {
   updatePolish: (patch: Partial<PolishSettings>) => void;
   updateStage: (patch: Partial<StageSettings>) => void;
   updateUtilities: (patch: Partial<UtilitiesSettings>) => void;
-  updateLastFm: (patch: Partial<LastFmSettings>) => void;
   updateKeybinds: (patch: Partial<KeybindSettings>) => void;
   setKeybindShortcut: (action: KeybindActionId, combo: KeyCombo | null) => void;
   resetKeybinds: () => void;
@@ -252,21 +250,6 @@ export const useSuperMusicStore = create<SuperMusicStoreState>((set, get) => ({
     const next: SuperMusicSettings = {
       ...get().settings,
       utilities: { ...get().settings.utilities, ...patch },
-    };
-    set({ settings: next });
-    writeStorage(STORAGE_KEYS.SETTINGS, next);
-  },
-
-  updateLastFm: (patch) => {
-    const next: SuperMusicSettings = {
-      ...get().settings,
-      utilities: {
-        ...get().settings.utilities,
-        lastfm: {
-          ...get().settings.utilities.lastfm,
-          ...patch,
-        },
-      },
     };
     set({ settings: next });
     writeStorage(STORAGE_KEYS.SETTINGS, next);

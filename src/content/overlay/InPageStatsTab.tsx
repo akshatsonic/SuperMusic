@@ -7,7 +7,6 @@ import {
   Flame,
   History,
   Play,
-  Radio,
   Search,
   Trash2,
 } from 'lucide-react';
@@ -22,9 +21,8 @@ import {
   searchHistoryEntries,
 } from '../../lib/stats/statsUtils';
 import { sendRuntimeMessage, useSuperMusicStore } from '../../shared/store';
-import type { LastFmResponse } from '../../shared/types';
 
-type SubTab = 'overview' | 'history' | 'lastfm';
+type SubTab = 'overview' | 'history';
 
 function formatRelativeTime(ts: number): string {
   const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
@@ -40,16 +38,11 @@ export function InPageStatsTab() {
   const [subTab, setSubTab] = useState<SubTab>('overview');
   const [query, setQuery] = useState('');
   const [exporting, setExporting] = useState(false);
-  const [lfmPassword, setLfmPassword] = useState('');
-  const [lfmStatus, setLfmStatus] = useState<string | null>(null);
-  const [lfmBusy, setLfmBusy] = useState(false);
 
   const stats = useSuperMusicStore((s) => s.stats);
   const palette = useSuperMusicStore((s) => s.palette);
   const nowPlaying = useSuperMusicStore((s) => s.nowPlaying);
-  const lastfm = useSuperMusicStore((s) => s.settings.utilities.lastfm);
   const resetStats = useSuperMusicStore((s) => s.resetStats);
-  const updateLastFm = useSuperMusicStore((s) => s.updateLastFm);
 
   const todaySec = stats.dailySeconds[getTodayKey()] ?? 0;
   const topTracks = useMemo(() => getTopTracks(stats, 8, query), [stats, query]);
@@ -78,43 +71,6 @@ export function InPageStatsTab() {
     }
   };
 
-  const handleConnectLastFm = async () => {
-    if (!lastfm.apiKey || !lastfm.apiSecret || !lastfm.username || !lfmPassword) {
-      setLfmStatus('Fill in API Key, Secret, Username, and Password.');
-      return;
-    }
-    setLfmBusy(true);
-    setLfmStatus('Signing into Last.fm...');
-    try {
-      const res = await sendRuntimeMessage<LastFmResponse>({
-        type: 'LASTFM_REQUEST',
-        params: {
-          method: 'auth.getMobileSession',
-          api_key: lastfm.apiKey.trim(),
-          username: lastfm.username.trim(),
-          password: lfmPassword,
-        },
-        apiSecret: lastfm.apiSecret.trim(),
-      });
-      const session = res?.ok
-        ? (res.data.session as { key?: string; name?: string } | undefined)
-        : undefined;
-      if (res?.ok && session?.key) {
-        updateLastFm({
-          enabled: true,
-          sessionKey: session.key,
-          username: session.name || lastfm.username.trim(),
-        });
-        setLfmPassword('');
-        setLfmStatus(`Connected as ${session.name || lastfm.username}!`);
-      } else {
-        setLfmStatus(res && !res.ok ? res.error : 'Sign-in failed.');
-      }
-    } finally {
-      setLfmBusy(false);
-    }
-  };
-
   return (
     <div className="sm-stats-wrap">
       <div className="sm-stats-subtabs">
@@ -122,7 +78,6 @@ export function InPageStatsTab() {
           [
             ['overview', 'Live Recap', BarChart3],
             ['history', 'History', History],
-            ['lastfm', 'Last.fm', Radio],
           ] as const
         ).map(([id, label, Icon]) => (
           <button
@@ -332,74 +287,6 @@ export function InPageStatsTab() {
             </div>
           )}
         </>
-      )}
-
-      {subTab === 'lastfm' && (
-        <div className="sm-stats-card" style={{ gap: '8px', display: 'flex', flexDirection: 'column' }}>
-          <div className="sm-row" style={{ border: 'none', padding: 0, background: 'transparent' }}>
-            <div className="sm-row-text">
-              <span className="sm-row-title">Last.fm Scrobbling</span>
-              <span className="sm-row-sub">
-                {lastfm.sessionKey
-                  ? `Connected as ${lastfm.username}`
-                  : 'Auto-scrobble tracks as you listen'}
-              </span>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={lastfm.enabled}
-              aria-label="Last.fm Scrobbling"
-              className={`sm-toggle ${lastfm.enabled ? 'sm-toggle--on' : ''}`}
-              onClick={() => updateLastFm({ enabled: !lastfm.enabled })}
-            >
-              <span className="sm-toggle-knob" />
-            </button>
-          </div>
-          <input
-            type="text"
-            value={lastfm.apiKey}
-            onChange={(e) => updateLastFm({ apiKey: e.target.value })}
-            placeholder="Last.fm API Key"
-            className="sm-stats-input"
-            style={{ paddingLeft: '10px' }}
-          />
-          <input
-            type="password"
-            value={lastfm.apiSecret}
-            onChange={(e) => updateLastFm({ apiSecret: e.target.value })}
-            placeholder="Last.fm Shared Secret"
-            className="sm-stats-input"
-            style={{ paddingLeft: '10px' }}
-          />
-          <input
-            type="text"
-            value={lastfm.username}
-            onChange={(e) => updateLastFm({ username: e.target.value })}
-            placeholder="Last.fm Username"
-            className="sm-stats-input"
-            style={{ paddingLeft: '10px' }}
-          />
-          <input
-            type="password"
-            value={lfmPassword}
-            onChange={(e) => setLfmPassword(e.target.value)}
-            placeholder="Last.fm Password (session token only)"
-            className="sm-stats-input"
-            style={{ paddingLeft: '10px' }}
-          />
-          <button
-            type="button"
-            disabled={lfmBusy}
-            className="sm-action-btn"
-            onClick={() => void handleConnectLastFm()}
-          >
-            {lfmBusy ? 'Connecting...' : 'Sign In & Save Session'}
-          </button>
-          {lfmStatus && (
-            <div style={{ fontSize: '11px', color: '#ddd6fe' }}>{lfmStatus}</div>
-          )}
-        </div>
       )}
     </div>
   );

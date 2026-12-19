@@ -1,10 +1,8 @@
-import { signLastFmParams } from '../lib/scrobble/lastfm';
 import { DEFAULT_SETTINGS } from '../shared/defaults';
 import { STORAGE_KEYS } from '../shared/store';
 import type {
   FetchImageResponse,
   FetchLyricsResponse,
-  LastFmResponse,
   PlayerCommand,
   RuntimeMessage,
 } from '../shared/types';
@@ -541,51 +539,6 @@ export default defineBackground(() => {
               sendResponse({ ok: true });
             } catch {
               sendResponse({ ok: false });
-            }
-          })();
-          return true;
-        }
-
-        case 'LASTFM_REQUEST': {
-          (async () => {
-            try {
-              const allParams: Record<string, string> = {
-                ...message.params,
-                format: 'json',
-              };
-              if (message.apiSecret) {
-                allParams.api_sig = signLastFmParams(
-                  message.params,
-                  message.apiSecret
-                );
-              }
-              const body = new URLSearchParams(allParams);
-              const res = await fetchWithTimeout(
-                'https://ws.audioscrobbler.com/2.0/',
-                {
-                  method: 'POST',
-                  headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
-                  },
-                  body: body.toString(),
-                },
-                6000
-              );
-              const data = (await res.json()) as Record<string, unknown>;
-              if (data.error) {
-                sendResponse({
-                  ok: false,
-                  error: String(data.message || `Last.fm error ${data.error}`),
-                } satisfies LastFmResponse);
-                return;
-              }
-              sendResponse({ ok: true, data } satisfies LastFmResponse);
-            } catch (err) {
-              sendResponse({
-                ok: false,
-                error:
-                  err instanceof Error ? err.message : 'Last.fm request failed',
-              } satisfies LastFmResponse);
             }
           })();
           return true;

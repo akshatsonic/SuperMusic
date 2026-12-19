@@ -7,7 +7,6 @@ import {
   Flame,
   History,
   Play,
-  Radio,
   Search,
   Trash2,
 } from 'lucide-react';
@@ -22,10 +21,8 @@ import {
   searchHistoryEntries,
 } from '../lib/stats/statsUtils';
 import { sendRuntimeMessage, useSuperMusicStore } from '../shared/store';
-import type { LastFmResponse } from '../shared/types';
-import { SettingRow, ToggleSwitch } from './UiPrimitives';
 
-type StatsSubTab = 'overview' | 'history' | 'lastfm';
+type StatsSubTab = 'overview' | 'history';
 
 function formatRelativeTime(timestampMs: number): string {
   const diffSec = Math.max(0, Math.floor((Date.now() - timestampMs) / 1000));
@@ -43,17 +40,10 @@ export function StatsControls() {
   const [query, setQuery] = useState('');
   const [exporting, setExporting] = useState(false);
 
-  // Last.fm auth form states (password is only used once to get a sessionKey, never stored)
-  const [lfmPassword, setLfmPassword] = useState('');
-  const [lfmStatus, setLfmStatus] = useState<string | null>(null);
-  const [lfmBusy, setLfmBusy] = useState(false);
-
   const stats = useSuperMusicStore((s) => s.stats);
   const palette = useSuperMusicStore((s) => s.palette);
   const nowPlaying = useSuperMusicStore((s) => s.nowPlaying);
-  const lastfm = useSuperMusicStore((s) => s.settings.utilities.lastfm);
   const resetStats = useSuperMusicStore((s) => s.resetStats);
-  const updateLastFm = useSuperMusicStore((s) => s.updateLastFm);
 
   const todaySec = stats.dailySeconds[getTodayKey()] ?? 0;
   const topTracks = useMemo(
@@ -93,54 +83,14 @@ export function StatsControls() {
     void sendRuntimeMessage({ type: 'PLAY_YTM_ENDPOINT', videoId });
   };
 
-  const handleConnectLastFm = async () => {
-    if (!lastfm.apiKey || !lastfm.apiSecret || !lastfm.username || !lfmPassword) {
-      setLfmStatus('Fill in API Key, Secret, Username, and Password first.');
-      return;
-    }
-    setLfmBusy(true);
-    setLfmStatus('Signing into Last.fm...');
-    try {
-      const res = await sendRuntimeMessage<LastFmResponse>({
-        type: 'LASTFM_REQUEST',
-        params: {
-          method: 'auth.getMobileSession',
-          api_key: lastfm.apiKey.trim(),
-          username: lastfm.username.trim(),
-          password: lfmPassword,
-        },
-        apiSecret: lastfm.apiSecret.trim(),
-      });
-      const session = res?.ok
-        ? (res.data.session as { key?: string; name?: string } | undefined)
-        : undefined;
-      if (res?.ok && session?.key) {
-        updateLastFm({
-          enabled: true,
-          sessionKey: session.key,
-          username: session.name || lastfm.username.trim(),
-        });
-        setLfmPassword('');
-        setLfmStatus(`Connected as ${session.name || lastfm.username}!`);
-      } else {
-        setLfmStatus(
-          res && !res.ok ? res.error : 'Could not sign into Last.fm.'
-        );
-      }
-    } finally {
-      setLfmBusy(false);
-    }
-  };
-
   return (
     <div className="space-y-3">
       {/* Sub-navigation */}
-      <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-1">
+      <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-1">
         {(
           [
             ['overview', 'Live Recap', BarChart3],
             ['history', 'History', History],
-            ['lastfm', 'Last.fm', Radio],
           ] as const
         ).map(([id, label, Icon]) => (
           <button
@@ -400,88 +350,6 @@ export function StatsControls() {
             </div>
           )}
         </>
-      )}
-
-      {subTab === 'lastfm' && (
-        <div className="space-y-2.5">
-          <SettingRow
-            title="Last.fm Scrobbling"
-            subtitle={
-              lastfm.sessionKey
-                ? `Connected as ${lastfm.username}`
-                : 'Send live Now Playing & scrobble plays to Last.fm'
-            }
-            right={
-              <ToggleSwitch
-                label="Last.fm Scrobbling"
-                checked={lastfm.enabled}
-                onChange={(enabled) => updateLastFm({ enabled })}
-              />
-            }
-          />
-
-          <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.04] p-3 text-xs">
-            <div className="text-[11px] font-bold text-white/80">
-              {lastfm.sessionKey
-                ? `Authenticated (${lastfm.username})`
-                : 'Connect Your Last.fm Account'}
-            </div>
-            <input
-              type="text"
-              value={lastfm.apiKey}
-              onChange={(e) => updateLastFm({ apiKey: e.target.value })}
-              placeholder="Last.fm API Key"
-              className="w-full rounded-lg border border-white/12 bg-black/30 px-2.5 py-1.5 text-[11px] text-white placeholder:text-white/35 focus:border-violet-400 focus:outline-none"
-            />
-            <input
-              type="password"
-              value={lastfm.apiSecret}
-              onChange={(e) => updateLastFm({ apiSecret: e.target.value })}
-              placeholder="Last.fm Shared Secret"
-              className="w-full rounded-lg border border-white/12 bg-black/30 px-2.5 py-1.5 text-[11px] text-white placeholder:text-white/35 focus:border-violet-400 focus:outline-none"
-            />
-            <input
-              type="text"
-              value={lastfm.username}
-              onChange={(e) => updateLastFm({ username: e.target.value })}
-              placeholder="Last.fm Username"
-              className="w-full rounded-lg border border-white/12 bg-black/30 px-2.5 py-1.5 text-[11px] text-white placeholder:text-white/35 focus:border-violet-400 focus:outline-none"
-            />
-            <input
-              type="password"
-              value={lfmPassword}
-              onChange={(e) => setLfmPassword(e.target.value)}
-              placeholder="Last.fm Password (used once for session token)"
-              className="w-full rounded-lg border border-white/12 bg-black/30 px-2.5 py-1.5 text-[11px] text-white placeholder:text-white/35 focus:border-violet-400 focus:outline-none"
-            />
-            <div className="flex gap-2">
-              <button
-                type="button"
-                disabled={lfmBusy}
-                onClick={() => void handleConnectLastFm()}
-                className="flex-1 rounded-xl bg-violet-500 py-1.5 text-[11px] font-bold text-white transition hover:brightness-110 disabled:opacity-50"
-              >
-                {lfmBusy ? 'Connecting...' : 'Sign In & Save Token'}
-              </button>
-              {lastfm.sessionKey && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateLastFm({ enabled: false, sessionKey: '' })
-                  }
-                  className="rounded-xl border border-rose-500/25 bg-rose-500/15 px-3 py-1.5 text-[11px] font-semibold text-rose-200 hover:bg-rose-500/25"
-                >
-                  Disconnect
-                </button>
-              )}
-            </div>
-            {lfmStatus && (
-              <div className="rounded-lg bg-white/[0.06] px-2.5 py-1.5 text-[10.5px] text-violet-200">
-                {lfmStatus}
-              </div>
-            )}
-          </div>
-        </div>
       )}
     </div>
   );

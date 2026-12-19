@@ -195,13 +195,6 @@ export const DEFAULT_SETTINGS: SuperMusicSettings = {
       fadeOut: true,
     },
     keybinds: structuredClone(DEFAULT_KEYBINDS),
-    lastfm: {
-      enabled: false,
-      apiKey: '',
-      apiSecret: '',
-      sessionKey: '',
-      username: '',
-    },
   },
 };
 
@@ -303,10 +296,6 @@ export function mergeSettings(
           ...((partial.utilities?.keybinds?.shortcuts as KeybindSettings['shortcuts']) ??
             {}),
         },
-      },
-      lastfm: {
-        ...base.utilities.lastfm,
-        ...(partial.utilities?.lastfm ?? {}),
       },
     },
   };

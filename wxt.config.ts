@@ -48,7 +48,6 @@ export default defineConfig({
       'https://*.googleusercontent.com/*',
       'https://i.ytimg.com/*',
       'https://lrclib.net/*',
-      'https://ws.audioscrobbler.com/*',
       'http://*/*',
       'https://*/*',
     ],

@@ -59,11 +59,10 @@
 - **Sidebar playlist folders:** Create colored folders in the left sidebar to group your playlists together and collapse them.
 - **True Shuffle:** Plays every loaded song in your queue in random order before repeating anything (instead of looping the same few songs).
 
-### Listening Stats &amp; Last.fm
+### Listening Stats
 - **Stats page in the sidebar:** Click **Stats** right under **Upgrade** in the left menu (or inside the SuperMusic menu) to see your total listening time, today's time, play counts per song, and a 7-day bar chart.
 - **Searchable play history:** Look up songs you listened to earlier and click play to jump right back to them.
 - **Recap image download:** Export a clean PNG summary card of your top tracks and top artist anytime.
-- **Last.fm scrobbling:** Connect your Last.fm account in **Stats → Last.fm** to scrobble tracks automatically.
 
 ### Floating Mini-Players &amp; Discord
 - **Browser Top Mini-Bar:** A small pill at the top-center of every browser tab (even outside YouTube Music) with play/pause, skip, like, progress bar, and scroll-wheel volume.
@@ -170,4 +169,4 @@ Every shortcut can be changed or turned off under **Tools → Keyboard Shortcuts
 
 ## Privacy
 
-All your stats, play history, themes, EQ settings, and playlist folders stay on your own device (`chrome.storage.local`). Nothing is tracked or sent anywhere unless you turn on synced lyrics (queries LRCLIB) or Last.fm scrobbling yourself. See [PRIVACY.md](PRIVACY.md).
+All your stats, play history, themes, EQ settings, and playlist folders stay on your own device (`chrome.storage.local`). Nothing is tracked or sent anywhere unless you turn on synced lyrics (queries LRCLIB). See [PRIVACY.md](PRIVACY.md).

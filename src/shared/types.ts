@@ -246,14 +246,6 @@ export interface ReviewPromptState {
   installedAt: number;
 }
 
-export interface LastFmSettings {
-  enabled: boolean;
-  apiKey: string;
-  apiSecret: string;
-  sessionKey: string;
-  username: string;
-}
-
 export interface PlaylistFolder {
   id: string;
   name: string;
@@ -269,7 +261,6 @@ export interface UtilitiesSettings {
   language: LanguageSetting;
   reviewPrompt: ReviewPromptState;
   keybinds: KeybindSettings;
-  lastfm: LastFmSettings;
 }
 
 export interface SuperMusicSettings {
@@ -384,17 +375,8 @@ export type RuntimeMessage =
       playlistId?: string | null;
       browseId?: string | null;
     }
-  | {
-      type: 'LASTFM_REQUEST';
-      params: Record<string, string>;
-      apiSecret?: string;
-    }
   | { type: 'PLAYER_COMMAND'; command: PlayerCommand; value?: number }
   | { type: 'RESET_SETTINGS' };
-
-export type LastFmResponse =
-  | { ok: true; data: Record<string, unknown> }
-  | { ok: false; error: string };
 
 export type FetchImageResponse =
   | { ok: true; dataUrl: string }

@@ -16,7 +16,6 @@ import { executePlayerCommand } from '../content/dom/ytmSelectors';
 import { LyricsService } from '../content/lyrics/LyricsService';
 import { AudioEngineContext } from '../content/overlay/AudioEngineContext';
 import { OverlayApp } from '../content/overlay/OverlayApp';
-import { LastFmScrobbler } from '../content/stats/LastFmScrobbler';
 import { StatsTracker } from '../content/stats/StatsTracker';
 import { PageBeatReactor } from '../content/theme/PageBeatReactor';
 import { ThemeManager } from '../content/theme/ThemeManager';
@@ -48,7 +47,6 @@ export default defineContentScript({
     const playlistEnhancer = new PlaylistEnhancer();
     const playlistFolders = new PlaylistFoldersController();
     const trueShuffle = new TrueShuffleController();
-    const lastFmScrobbler = new LastFmScrobbler();
 
     themeManager.start();
     mediaSync.start();
@@ -65,7 +63,6 @@ export default defineContentScript({
     playlistEnhancer.start();
     playlistFolders.start();
     trueShuffle.start();
-    lastFmScrobbler.start();
 
     const onRuntimeMessage = (message: RuntimeMessage) => {
       if (!message || typeof message !== 'object') return;
@@ -103,7 +100,6 @@ export default defineContentScript({
 
     ctx.onInvalidated(() => {
       chrome.runtime.onMessage.removeListener(onRuntimeMessage);
-      lastFmScrobbler.destroy();
       trueShuffle.destroy();
       playlistFolders.destroy();
       playlistEnhancer.destroy();
