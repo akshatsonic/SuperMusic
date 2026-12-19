@@ -13,6 +13,8 @@ use crate::smtc::MediaSnapshot;
 
 const OP_HANDSHAKE: u32 = 0;
 const OP_FRAME: u32 = 1;
+const CROWN_BADGE_URL: &str =
+    "https://raw.githubusercontent.com/madireis/SuperMusic/main/store-assets/supermusic-crown-badge.png";
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -230,17 +232,23 @@ fn send_activity(
                 fallback_yt
             };
 
+            let large_label = if album_text.is_empty() {
+                snap.title.clone()
+            } else {
+                format!("Album: {}", album_text)
+            };
+
             if !cover.is_empty() {
-                let large_label = if album_text.is_empty() {
-                    snap.title.clone()
-                } else {
-                    format!("Album: {}", album_text)
-                };
                 obj["assets"] = serde_json::json!({
                     "large_image": cover,
                     "large_text": clamp_discord_text(&large_label, "YouTube Music"),
-                    "small_image": "https://music.youtube.com/img/favicon_144.png",
+                    "small_image": CROWN_BADGE_URL,
                     "small_text": "SuperMusic • YouTube Music",
+                });
+            } else {
+                obj["assets"] = serde_json::json!({
+                    "large_image": CROWN_BADGE_URL,
+                    "large_text": clamp_discord_text(&large_label, "SuperMusic • YouTube Music"),
                 });
             }
 
@@ -260,6 +268,11 @@ fn send_activity(
                 "url": format!("https://www.google.com/search?q={}", q),
             }));
             obj["buttons"] = serde_json::Value::Array(buttons);
+        } else {
+            obj["assets"] = serde_json::json!({
+                "large_image": CROWN_BADGE_URL,
+                "large_text": clamp_discord_text(&snap.title, "SuperMusic • YouTube Music"),
+            });
         }
 
         Some(obj)
