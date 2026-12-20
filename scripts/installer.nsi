@@ -4,7 +4,7 @@ SetCompressor /SOLID lzma
 !include "MUI2.nsh"
 
 !ifndef VERSION
-  !define VERSION "2.5.0"
+  !define VERSION "2.5.1"
 !endif
 !ifndef OUT_FILE
   !define OUT_FILE "..\release\SuperMusic-Setup-${VERSION}.exe"

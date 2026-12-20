@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import {
-  Activity,
   ArrowRight,
+  AudioLines,
   CheckCircle2,
   Clapperboard,
   Command,
+  Gauge,
   HelpCircle,
   Keyboard,
   Maximize2,
@@ -12,6 +13,7 @@ import {
   Palette,
   PictureInPicture2,
   Pin,
+  SlidersHorizontal,
   Volume2,
 } from 'lucide-react';
 import { KeybindControls } from '../../components/KeybindControls';
@@ -25,8 +27,9 @@ import {
   formatKeyCombo,
   resolveKeybindAction,
 } from '../../shared/keybinds';
+import { PERFORMANCE_PROFILES, detectPerformanceProfile } from '../../shared/defaults';
 import { sendRuntimeMessage, useSuperMusicStore } from '../../shared/store';
-import type { ThemeId, VibeModeId } from '../../shared/types';
+import type { PerformanceProfileId, ThemeId, VibeModeId } from '../../shared/types';
 
 const SIMPLE_THEMES: Array<{
   id: ThemeId;
@@ -111,6 +114,9 @@ export function App() {
   const { t, dir } = useI18n();
   const settings = useSuperMusicStore((s) => s.settings);
   const updateTheme = useSuperMusicStore((s) => s.updateTheme);
+  const applyPerformanceProfile = useSuperMusicStore(
+    (s) => s.applyPerformanceProfile
+  );
   const applyVibeMode = useSuperMusicStore((s) => s.applyVibeMode);
   const applyEqPreset = useSuperMusicStore((s) => s.applyEqPreset);
   const updateUtilities = useSuperMusicStore((s) => s.updateUtilities);
@@ -140,6 +146,7 @@ export function App() {
   }, [settings.utilities.keybinds]);
 
   const activeTheme = settings.theme.active;
+  const activeProfile = detectPerformanceProfile(settings);
   const keybinds = settings.utilities.keybinds;
 
   const openYtm = (withTour: boolean) => {
@@ -232,24 +239,32 @@ export function App() {
               1
             </div>
             <h3 className="mt-3.5 text-sm font-semibold">
-              What the new buttons do
+              Where to find everything
             </h3>
             <p className="mt-1 text-xs leading-relaxed text-[var(--muted-foreground)]">
-              On YouTube Music, check the right side of the bottom player bar:
+              Open <strong className="text-[var(--foreground)]">SuperMusic</strong> &amp;{' '}
+              <strong className="text-[var(--foreground)]">Stats</strong> in YouTube
+              Music&apos;s left sidebar — or use the quick modes:
             </p>
 
             <div className="mt-4 space-y-2">
               {[
                 {
+                  icon: SlidersHorizontal,
+                  name: 'SuperMusic & Stats Pages',
+                  sub: 'Native settings & charts in the left sidebar',
+                  key: formatKeyCombo(keybinds.shortcuts.toggleDrawer),
+                },
+                {
                   icon: Clapperboard,
-                  name: 'Cinema View',
-                  sub: 'Video + artist profile together',
+                  name: 'Cinema View + Mixer',
+                  sub: 'Video, artist profile & top-right Mixer',
                   key: formatKeyCombo(keybinds.shortcuts.toggleCinema),
                 },
                 {
                   icon: Maximize2,
-                  name: 'Lyrics Stage',
-                  sub: 'Fullscreen synced lyrics',
+                  name: 'Lyrics Stage + Mixer',
+                  sub: 'Fullscreen lyrics, Customize & Mixer bar',
                   key: formatKeyCombo(keybinds.shortcuts.toggleStage),
                 },
                 {
@@ -257,12 +272,6 @@ export function App() {
                   name: 'Mini Window',
                   sub: 'Floating player over other apps',
                   key: formatKeyCombo(keybinds.shortcuts.togglePip),
-                },
-                {
-                  icon: Activity,
-                  name: 'Visualizers',
-                  sub: 'Beat-reactive bars & glow',
-                  key: formatKeyCombo(keybinds.shortcuts.toggleVisualizer),
                 },
               ].map((item) => {
                 const Icon = item.icon;
@@ -338,6 +347,31 @@ export function App() {
                 );
               })}
             </div>
+
+            <div className="mt-3.5 border-t border-[var(--border)] pt-3">
+              <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-[var(--muted-foreground)]">
+                <Gauge size={12} />
+                <span>PC Performance Profile (FPS &amp; sharpness)</span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(['low', 'medium', 'high'] as PerformanceProfileId[]).map(
+                  (id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => applyPerformanceProfile(id)}
+                      className={`cursor-pointer rounded-[var(--radius-sm)] border px-2 py-1.5 text-[11px] font-medium transition ${
+                        activeProfile === id
+                          ? 'border-transparent bg-[var(--primary)] text-[var(--primary-foreground)]'
+                          : 'border-[var(--border)] bg-[var(--card-subtle)] text-[var(--muted-foreground)] hover:bg-[var(--secondary-hover)] hover:text-[var(--foreground)]'
+                      }`}
+                    >
+                      {PERFORMANCE_PROFILES[id].label}
+                    </button>
+                  )
+                )}
+              </div>
+            </div>
           </Card>
 
           {/* Card 3 */}
@@ -382,6 +416,13 @@ export function App() {
                   </button>
                 );
               })}
+            </div>
+
+            <div className="mt-3 flex items-center gap-2 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--card-subtle)] px-3 py-2 text-[10.5px] leading-snug text-[var(--muted-foreground)]">
+              <AudioLines size={13} className="shrink-0 text-[var(--foreground)]" />
+              <span>
+                New: real-time <strong className="text-[var(--foreground)]">Pitch Shifter</strong> (-12 to +12 st) &amp; quick <strong className="text-[var(--foreground)]">Mixer</strong> inside Stage &amp; Cinema mode.
+              </span>
             </div>
           </Card>
         </section>
@@ -431,10 +472,11 @@ export function App() {
             <div className="rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--card-subtle)] p-3 text-[11px] leading-relaxed text-[var(--muted-foreground)]">
               <div className="mb-1 flex items-center gap-1.5 font-medium text-[var(--foreground)]">
                 <HelpCircle size={13} />
-                Top Island &amp; Ad Blocker are ON
+                Included &amp; Turned ON
               </div>
-              YouTube Music ads are skipped automatically, and a compact
-              mini-pill appears across your other tabs while music plays.
+              Ad Blocker, Top Mini-Bar across tabs, Hide Like/Dislike options,
+              and optional <strong className="text-[var(--foreground)]">Windows &amp; Linux Desktop Pill</strong>{' '}
+              with YouTube Music–only Discord Rich Presence.
             </div>
           </Card>
         </section>

@@ -12,10 +12,11 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
+import { PERFORMANCE_PROFILES, detectPerformanceProfile } from '../../shared/defaults';
 import { useI18n } from '../../shared/i18n';
 import { formatKeyCombo } from '../../shared/keybinds';
 import { sendRuntimeMessage, useSuperMusicStore } from '../../shared/store';
-import type { ThemeId, VibeModeId } from '../../shared/types';
+import type { PerformanceProfileId, ThemeId, VibeModeId } from '../../shared/types';
 
 export function OnboardingTour() {
   const { t, dir } = useI18n();
@@ -26,6 +27,9 @@ export function OnboardingTour() {
 
   const settings = useSuperMusicStore((s) => s.settings);
   const updateTheme = useSuperMusicStore((s) => s.updateTheme);
+  const applyPerformanceProfile = useSuperMusicStore(
+    (s) => s.applyPerformanceProfile
+  );
   const updatePolish = useSuperMusicStore((s) => s.updatePolish);
   const updateUtilities = useSuperMusicStore((s) => s.updateUtilities);
   const updateKeybinds = useSuperMusicStore((s) => s.updateKeybinds);
@@ -66,6 +70,7 @@ export function OnboardingTour() {
 
   const current = TOUR_STEPS[step] ?? TOUR_STEPS[0];
   const HeaderIcon = current.icon;
+  const activeProfile = detectPerformanceProfile(settings);
   const keybinds = settings.utilities.keybinds;
 
   const chooseTheme = (active: ThemeId) => {
@@ -107,27 +112,41 @@ export function OnboardingTour() {
 
       <div className="sm-tour-body">
         {step === 0 && (
-          <div className="sm-card-grid">
-            {(
-              [
-                ['ambient', 'Colorful Glow', 'Moves with cover colors'],
-                ['oled', 'Pure Black', 'Clean dark contrast'],
-                ['frosted', 'Bright Glass', 'Light sunny frosted look'],
-                ['off', 'Original Look', 'Standard YouTube Music'],
-              ] as const
-            ).map(([id, name, desc]) => (
-              <button
-                key={id}
-                type="button"
-                className={`sm-choice-card ${
-                  settings.theme.active === id ? 'sm-choice-card--active' : ''
-                }`}
-                onClick={() => chooseTheme(id)}
-              >
-                <span className="sm-choice-title">{name}</span>
-                <span className="sm-choice-desc">{desc}</span>
-              </button>
-            ))}
+          <div>
+            <div className="sm-card-grid">
+              {(
+                [
+                  ['ambient', 'Colorful Glow', 'Moves with cover colors'],
+                  ['oled', 'Pure Black', 'Clean dark contrast'],
+                  ['frosted', 'Bright Glass', 'Light sunny frosted look'],
+                  ['off', 'Original Look', 'Standard YouTube Music'],
+                ] as const
+              ).map(([id, name, desc]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`sm-choice-card ${
+                    settings.theme.active === id ? 'sm-choice-card--active' : ''
+                  }`}
+                  onClick={() => chooseTheme(id)}
+                >
+                  <span className="sm-choice-title">{name}</span>
+                  <span className="sm-choice-desc">{desc}</span>
+                </button>
+              ))}
+            </div>
+            <div className="sm-pill-chips" style={{ marginTop: 10 }}>
+              {(['low', 'medium', 'high'] as PerformanceProfileId[]).map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`sm-chip ${activeProfile === id ? 'sm-chip--active' : ''}`}
+                  onClick={() => applyPerformanceProfile(id)}
+                >
+                  {PERFORMANCE_PROFILES[id].label} PC
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
@@ -260,8 +279,8 @@ export function OnboardingTour() {
             </div>
             <p className="sm-tour-tip">
               <Activity size={13} />
-              Tip: Ad Blocker &amp; Top Mini-Island across Chrome tabs are
-              already turned ON for you!
+              New: open SuperMusic &amp; Stats in the left sidebar, or use the
+              Mixer (Pitch Shifter + EQ) right inside Stage &amp; Cinema mode.
             </p>
           </div>
         )}
