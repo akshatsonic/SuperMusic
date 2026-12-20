@@ -10,8 +10,50 @@ permissions:
   contents: write
 
 jobs:
+  build-linux-island:
+    name: Build Linux Desktop Island
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install GTK3 & WebKitGTK dev dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            libgtk-3-dev \
+            libwebkit2gtk-4.1-dev \
+            libsoup-3.0-dev \
+            libjavascriptcoregtk-4.1-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop-island
+
+      - name: Build Linux Desktop Island release binary
+        run: cargo build --release --manifest-path desktop-island/Cargo.toml
+
+      - name: Package Linux Desktop Island tarball
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          mkdir -p release-linux/stage
+          cp desktop-island/target/release/SuperMusicIsland release-linux/stage/SuperMusicIsland
+          chmod +x release-linux/stage/SuperMusicIsland
+          tar -czf "release-linux/SuperMusic-Desktop-Island-${VERSION}-linux-x86_64.tar.gz" -C release-linux/stage SuperMusicIsland
+          (cd release-linux && sha256sum "SuperMusic-Desktop-Island-${VERSION}-linux-x86_64.tar.gz" > SHA256SUMS.linux.txt)
+          cat release-linux/SHA256SUMS.linux.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-desktop-island
+          path: |
+            release-linux/SuperMusic-Desktop-Island-*-linux-x86_64.tar.gz
+            release-linux/SHA256SUMS.linux.txt
+
   build-release:
-    name: Build & Publish Release Assets
+    name: Build Windows & Extension Assets
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,9 +82,37 @@ jobs:
       - run: npm test
       - run: npm run release:build
 
-      - name: Print SHA-256 checksums
-        shell: pwsh
-        run: Get-Content release/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-and-extension-release
+          path: |
+            release/SuperMusic-Setup-*.exe
+            release/SuperMusic-*-Chrome-Brave-Edge-Opera.zip
+            release/SuperMusic-*-Firefox.zip
+            release/SuperMusic-Desktop-Island-*-win64-portable.zip
+            release/install.sh
+            release/SHA256SUMS.txt
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-release, build-linux-island]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-and-extension-release
+          path: release
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-desktop-island
+          path: release
+
+      - name: Combine and print SHA-256 checksums
+        run: |
+          cat release/SHA256SUMS.linux.txt >> release/SHA256SUMS.txt
+          rm -f release/SHA256SUMS.linux.txt
+          cat release/SHA256SUMS.txt
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -53,6 +123,7 @@ jobs:
             release/SuperMusic-*-Chrome-Brave-Edge-Opera.zip
             release/SuperMusic-*-Firefox.zip
             release/SuperMusic-Desktop-Island-*-win64-portable.zip
+            release/SuperMusic-Desktop-Island-*-linux-x86_64.tar.gz
             release/install.sh
             release/SHA256SUMS.txt
           generate_release_notes: true
