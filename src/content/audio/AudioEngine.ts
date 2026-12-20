@@ -9,6 +9,13 @@ import {
   stepNormalizerGain,
 } from '../../lib/audio/loudnessNormalizer';
 import { computeTrackFadeGain } from '../../lib/audio/trackFadeCurve';
+import {
+  PITCH_MOD_BUFFER_LENGTH,
+  type PitchDirection,
+  buildPitchModChannels,
+  clampPitchSemitones,
+  computePitchModPlaybackRate,
+} from '../../lib/audio/pitchShifter';
 import { EQ_BAND_FREQUENCIES } from '../../shared/defaults';
 import { useSuperMusicStore } from '../../shared/store';
 import {
@@ -24,6 +31,22 @@ export class AudioEngine {
   private beatAnalyser: AnalyserNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private filters: BiquadFilterNode[] = [];
+
+  // Dual-tap Hann-windowed real-time Pitch Shifter (fully bypassed at 0 st)
+  private pitchInput: GainNode | null = null;
+  private pitchOutput: GainNode | null = null;
+  private pitchDryGain: GainNode | null = null;
+  private pitchWetGain: GainNode | null = null;
+  private pitchDelayA: DelayNode | null = null;
+  private pitchDelayB: DelayNode | null = null;
+  private pitchGainA: GainNode | null = null;
+  private pitchGainB: GainNode | null = null;
+  private pitchModSplitter: ChannelSplitterNode | null = null;
+  private pitchModUpBuffer: AudioBuffer | null = null;
+  private pitchModDownBuffer: AudioBuffer | null = null;
+  private pitchModSource: AudioBufferSourceNode | null = null;
+  private pitchModDirection: PitchDirection | null = null;
+  private pitchStopTimerId: number | null = null;
 
   // Mid/Side Stereo Width matrix (4 GainNodes)
   private widthLL: GainNode | null = null;
@@ -110,6 +133,7 @@ export class AudioEngine {
 
   destroy(): void {
     this.unsubStore?.();
+    this.stopPitchModulator(true);
     this.stopActiveMashupTail();
     if (this.tailCaptureNode) {
       this.tailCaptureNode.onaudioprocess = null;
@@ -229,6 +253,7 @@ export class AudioEngine {
       fadeNeedsAudio ||
       audio.eqEnabled ||
       audio.normalize ||
+      Math.abs(audio.pitchSemitones) >= 0.01 ||
       audio.reverbMix > 0.01 ||
       Math.abs(audio.stereoWidth - 1) > 0.02
     );
@@ -272,6 +297,8 @@ export class AudioEngine {
     if (this.shouldBeAttached()) {
       this.ensureAttached();
     }
+
+    this.syncPitchShifter(audio.pitchSemitones);
 
     if (this.filters.length === 10) {
       this.filters.forEach((filter, idx) => {
@@ -325,6 +352,85 @@ export class AudioEngine {
 
     this.syncNormalizerLoop();
     this.syncFadeLoop();
+  }
+
+  private stopPitchModulator(immediate: boolean): void {
+    if (this.pitchStopTimerId !== null) {
+      window.clearTimeout(this.pitchStopTimerId);
+      this.pitchStopTimerId = null;
+    }
+    const teardown = () => {
+      this.pitchStopTimerId = null;
+      if (this.pitchModSource) {
+        try {
+          this.pitchModSource.stop();
+        } catch {
+          // Ignore if already stopped
+        }
+        try {
+          this.pitchModSource.disconnect();
+        } catch {
+          // Ignore disconnect errors
+        }
+        this.pitchModSource = null;
+        this.pitchModDirection = null;
+      }
+    };
+    if (immediate) {
+      teardown();
+    } else if (this.pitchModSource) {
+      this.pitchStopTimerId = window.setTimeout(teardown, 140);
+    }
+  }
+
+  private syncPitchShifter(rawSemitones: number): void {
+    if (!this.ctx || !this.pitchDryGain || !this.pitchWetGain || !this.pitchModSplitter) {
+      return;
+    }
+    const semitones = clampPitchSemitones(rawSemitones);
+    const now = this.ctx.currentTime;
+
+    if (semitones === 0) {
+      this.pitchDryGain.gain.setTargetAtTime(1, now, 0.02);
+      this.pitchWetGain.gain.setTargetAtTime(0, now, 0.02);
+      this.stopPitchModulator(false);
+      return;
+    }
+
+    if (this.pitchStopTimerId !== null) {
+      window.clearTimeout(this.pitchStopTimerId);
+      this.pitchStopTimerId = null;
+    }
+
+    const direction: PitchDirection = semitones > 0 ? 'up' : 'down';
+    const modRate = computePitchModPlaybackRate(
+      semitones,
+      this.ctx.sampleRate,
+      PITCH_MOD_BUFFER_LENGTH
+    );
+
+    if (!this.pitchModSource || this.pitchModDirection !== direction) {
+      this.stopPitchModulator(true);
+      const buffer =
+        direction === 'up' ? this.pitchModUpBuffer : this.pitchModDownBuffer;
+      if (!buffer) return;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
+      src.channelCount = 4;
+      src.channelCountMode = 'explicit';
+      src.channelInterpretation = 'discrete';
+      src.playbackRate.setValueAtTime(modRate, now);
+      src.connect(this.pitchModSplitter);
+      src.start(now);
+      this.pitchModSource = src;
+      this.pitchModDirection = direction;
+    } else {
+      this.pitchModSource.playbackRate.setTargetAtTime(modRate, now, 0.015);
+    }
+
+    this.pitchDryGain.gain.setTargetAtTime(0, now, 0.02);
+    this.pitchWetGain.gain.setTargetAtTime(1, now, 0.02);
   }
 
   private syncNormalizerLoop(): void {
@@ -629,6 +735,54 @@ export class AudioEngine {
 
       this.compressor = ctx.createDynamicsCompressor();
 
+      // Dual-tap Hann-windowed Pitch Shifter (sits ahead of EQ so bass/reverb follow shifted pitch)
+      this.pitchInput = ctx.createGain();
+      this.pitchOutput = ctx.createGain();
+      this.pitchDryGain = ctx.createGain();
+      this.pitchWetGain = ctx.createGain();
+      this.pitchDryGain.gain.value = 1;
+      this.pitchWetGain.gain.value = 0;
+
+      this.pitchDelayA = ctx.createDelay(0.25);
+      this.pitchDelayB = ctx.createDelay(0.25);
+      this.pitchDelayA.delayTime.value = 0;
+      this.pitchDelayB.delayTime.value = 0;
+
+      this.pitchGainA = ctx.createGain();
+      this.pitchGainB = ctx.createGain();
+      this.pitchGainA.gain.value = 0;
+      this.pitchGainB.gain.value = 0;
+
+      const makeModBuffer = (direction: PitchDirection) => {
+        const ch = buildPitchModChannels(direction, PITCH_MOD_BUFFER_LENGTH);
+        const buf = ctx.createBuffer(4, PITCH_MOD_BUFFER_LENGTH, ctx.sampleRate);
+        buf.copyToChannel(ch.delayA, 0);
+        buf.copyToChannel(ch.delayB, 1);
+        buf.copyToChannel(ch.winA, 2);
+        buf.copyToChannel(ch.winB, 3);
+        return buf;
+      };
+      this.pitchModUpBuffer = makeModBuffer('up');
+      this.pitchModDownBuffer = makeModBuffer('down');
+
+      this.pitchModSplitter = ctx.createChannelSplitter(4);
+      this.pitchModSplitter.channelInterpretation = 'discrete';
+      this.pitchModSplitter.connect(this.pitchDelayA.delayTime, 0);
+      this.pitchModSplitter.connect(this.pitchDelayB.delayTime, 1);
+      this.pitchModSplitter.connect(this.pitchGainA.gain, 2);
+      this.pitchModSplitter.connect(this.pitchGainB.gain, 3);
+
+      this.pitchInput.connect(this.pitchDryGain);
+      this.pitchDryGain.connect(this.pitchOutput);
+
+      this.pitchInput.connect(this.pitchDelayA);
+      this.pitchInput.connect(this.pitchDelayB);
+      this.pitchDelayA.connect(this.pitchGainA);
+      this.pitchDelayB.connect(this.pitchGainB);
+      this.pitchGainA.connect(this.pitchWetGain);
+      this.pitchGainB.connect(this.pitchWetGain);
+      this.pitchWetGain.connect(this.pitchOutput);
+
       // 10-Band EQ chain
       this.filters = EQ_BAND_FREQUENCIES.map((freq, index) => {
         const filter = ctx.createBiquadFilter();
@@ -647,6 +801,7 @@ export class AudioEngine {
       for (let i = 0; i < this.filters.length - 1; i++) {
         this.filters[i]!.connect(this.filters[i + 1]!);
       }
+      this.pitchOutput.connect(this.filters[0]!);
 
       // Stereo Width Mid/Side Matrix
       const splitter = ctx.createChannelSplitter(2);
@@ -773,7 +928,7 @@ export class AudioEngine {
       } catch {
         // Ignore if not previously connected
       }
-      source.connect(this.filters[0]!);
+      source.connect(this.pitchInput!);
       this.currentVideo = video;
     }
 

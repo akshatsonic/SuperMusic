@@ -228,8 +228,8 @@ const PIP_CSS = /* css */ `
     width: 6px;
     height: 6px;
     border-radius: 999px;
-    background: var(--hyper-accent, #a855f7);
-    box-shadow: 0 0 8px var(--hyper-accent, #a855f7);
+    background: var(--hyper-accent, #e2e8f0);
+    box-shadow: 0 0 8px var(--hyper-accent, #e2e8f0);
   }
 
   .hyper-header-btns {
@@ -253,7 +253,7 @@ const PIP_CSS = /* css */ `
     flex-shrink: 0;
     box-shadow:
       0 10px 26px rgb(0 0 0 / 0.48),
-      0 0 24px var(--hyper-glow, rgb(168 85 247 / 0.35));
+      0 0 24px var(--hyper-glow, rgb(255 255 255 / 0.16));
   }
 
   .hyper-meta {
@@ -885,7 +885,7 @@ export function DocumentPipPortal() {
               className="hyper-btn hyper-btn--sm"
               title="Like"
               onClick={() => executePlayerCommand('like')}
-              style={{ color: nowPlaying.isLiked ? '#f472b6' : '#fff' }}
+              style={{ color: nowPlaying.isLiked ? 'var(--hyper-accent, #e4e4e7)' : '#fff' }}
             >
               <Heart
                 size={13}

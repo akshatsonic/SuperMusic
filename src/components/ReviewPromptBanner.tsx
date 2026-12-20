@@ -6,6 +6,7 @@ import {
   shouldShowReviewPrompt,
 } from '../shared/links';
 import { useSuperMusicStore } from '../shared/store';
+import { Button, Card } from './ui';
 
 interface ReviewPromptBannerProps {
   overlayStyle?: boolean;
@@ -60,7 +61,11 @@ export function ReviewPromptBanner({
 
   if (overlayStyle) {
     return (
-      <div className="sm-review-banner" role="region" aria-label={t('reviewTitle')}>
+      <div
+        className="sm-review-banner"
+        role="region"
+        aria-label={t('reviewTitle')}
+      >
         <div className="sm-review-head">
           <span className="sm-review-title">
             <Star size={13} />
@@ -107,14 +112,14 @@ export function ReviewPromptBanner({
   }
 
   return (
-    <div
-      className="mx-3.5 mt-2.5 rounded-2xl border border-amber-400/30 bg-gradient-to-br from-amber-500/15 via-violet-500/10 to-transparent p-3"
+    <Card
+      className="mx-3.5 mt-2.5 border-[var(--accent-border)] bg-[var(--accent-soft)] p-3"
       role="region"
       aria-label={t('reviewTitle')}
     >
       <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-xs font-bold text-amber-100">
-          <Star size={13} className="fill-amber-300 text-amber-300" />
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--foreground)]">
+          <Star size={13} className="fill-current text-[var(--foreground)]" />
           <span>{t('reviewTitle')}</span>
         </div>
         <button
@@ -122,40 +127,28 @@ export function ReviewPromptBanner({
           onClick={markRatedOrDismissed}
           aria-label={t('reviewDismiss')}
           title={t('reviewDismiss')}
-          className="rounded-md p-0.5 text-white/50 transition hover:bg-white/10 hover:text-white"
+          className="cursor-pointer rounded-md p-0.5 text-[var(--muted-foreground)] transition hover:bg-[var(--muted)] hover:text-[var(--foreground)]"
         >
           <X size={13} />
         </button>
       </div>
 
-      <p className="mt-1 text-[11px] leading-snug text-white/75">
+      <p className="mt-1 text-[11px] leading-snug text-[var(--muted-foreground)]">
         {t('reviewDesc')}
       </p>
 
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-        <button
-          type="button"
-          onClick={onRateClick}
-          className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-3 py-1 text-[11px] font-extrabold text-black shadow transition hover:brightness-110"
-        >
-          <Star size={11} className="fill-black" />
+        <Button variant="default" size="xs" onClick={onRateClick}>
+          <Star size={11} className="fill-current" />
           {t('reviewRateNow')}
-        </button>
-        <button
-          type="button"
-          onClick={onFeedbackClick}
-          className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.08] px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-white/15"
-        >
+        </Button>
+        <Button variant="secondary" size="xs" onClick={onFeedbackClick}>
           {t('reviewFeedback')}
-        </button>
-        <button
-          type="button"
-          onClick={snoozeOrDismiss}
-          className="rounded-full px-2 py-1 text-[11px] font-medium text-white/60 transition hover:text-white"
-        >
+        </Button>
+        <Button variant="ghost" size="xs" onClick={snoozeOrDismiss}>
           {current.snoozeUntil ? t('reviewDismiss') : t('reviewLater')}
-        </button>
+        </Button>
       </div>
-    </div>
+    </Card>
   );
 }

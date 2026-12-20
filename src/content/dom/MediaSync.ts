@@ -17,6 +17,7 @@ import {
 
 export class MediaSync {
   private lastArtworkUrl = '';
+  private paletteReqId = 0;
   private lastNotifiedKey = '';
   private lastIslandBridgePush = 0;
   private lastTimeSync = 0;
@@ -265,8 +266,14 @@ export class MediaSync {
 
     if (validArtwork && validArtwork !== this.lastArtworkUrl) {
       this.lastArtworkUrl = validArtwork;
-      const palette = await extractPaletteFromUrl(validArtwork);
-      if (!this.destroyed) {
+      const reqId = ++this.paletteReqId;
+      const targetArtwork = validArtwork;
+      const palette = await extractPaletteFromUrl(targetArtwork);
+      if (
+        !this.destroyed &&
+        reqId === this.paletteReqId &&
+        this.lastArtworkUrl === targetArtwork
+      ) {
         useSuperMusicStore.getState().setPalette(palette);
         this.updateThemeColorMeta();
       }

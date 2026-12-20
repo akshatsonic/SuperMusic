@@ -34,7 +34,7 @@ export class AdBlocker {
     this.pollId = window.setInterval(() => {
       this.attachObserverIfNeeded();
       this.handleAdState();
-    }, 900);
+    }, 2000);
   }
 
   destroy(): void {

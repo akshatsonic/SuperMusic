@@ -2,9 +2,14 @@ import { oklchToCss } from '../../lib/color/oklch';
 import type { ExtractedPalette, SuperMusicSettings } from '../../shared/types';
 
 const BACKDROP_ID = 'sm-ambient-backdrop';
-const CANVAS_W = 240;
-const CANVAS_H = 135;
-const FRAME_INTERVAL_MS = 55; // Smooth ~18fps cuts GPU & backdrop-filter compositor load by ~70%
+const CANVAS_W = 320;
+const CANVAS_H = 180;
+
+function resolveBackdropSize(targetFps: number): { w: number; h: number } {
+  if (targetFps >= 58) return { w: 640, h: 360 };
+  if (targetFps >= 28) return { w: 320, h: 180 };
+  return { w: 160, h: 90 };
+}
 
 interface LerpColors {
   domH: number;
@@ -39,6 +44,7 @@ export class AmbientBackdrop {
   private rafId: number | null = null;
   private lastTs = performance.now();
   private lastDrawMs = 0;
+  private morphUntilMs = 0;
   private scrollPausedUntil = 0;
   private onScroll: (() => void) | null = null;
   private phase = 0;
@@ -61,6 +67,9 @@ export class AmbientBackdrop {
     }
 
     this.currentSettings = settings;
+    if (this.targetPalette !== palette) {
+      this.morphUntilMs = performance.now() + 550;
+    }
     this.targetPalette = palette;
     this.stageOpen = stageOpen;
 
@@ -130,9 +139,16 @@ export class AmbientBackdrop {
       return;
     }
 
+    const targetFps = Math.max(
+      10,
+      Math.min(60, this.currentSettings?.theme.targetFps ?? 30)
+    );
+    // Run steady background drift AND track morphs at the exact chosen FPS
+    const frameInterval = targetFps >= 58 ? 0 : 1000 / targetFps;
+
     if (
       nowMs < this.scrollPausedUntil ||
-      nowMs - this.lastDrawMs < FRAME_INTERVAL_MS
+      nowMs - this.lastDrawMs < frameInterval
     ) {
       this.rafId = window.requestAnimationFrame(this.tick);
       return;
@@ -156,8 +172,8 @@ export class AmbientBackdrop {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Smooth ~1.2s palette morph across track transitions
-    const colorLerp = Math.min(1, 1 - Math.exp(-dtSec * 2.5));
+    // Keep canvas morph aligned with CSS transition (~320-500ms) so UI and backdrop shift together
+    const colorLerp = Math.min(1, 1 - Math.exp(-dtSec * 7.5));
     cur.domH = lerpAngle(cur.domH, target.dominant.h, colorLerp);
     cur.domC = lerpNum(cur.domC, target.dominant.c, colorLerp);
     cur.h1 = lerpAngle(cur.h1, target.glow1.h, colorLerp);
@@ -178,8 +194,12 @@ export class AmbientBackdrop {
     const bri = Math.max(0.6, Math.min(1.4, settings.theme.brightness));
     const isDynamic = settings.theme.active === 'dynamic';
 
-    const W = CANVAS_W;
-    const H = CANVAS_H;
+    const targetFps = Math.max(10, Math.min(60, settings.theme.targetFps ?? 30));
+    const { w: W, h: H } = resolveBackdropSize(targetFps);
+    if (canvas.width !== W || canvas.height !== H) {
+      canvas.width = W;
+      canvas.height = H;
+    }
 
     // 1. Continuous full-viewport base wash
     if (isOled) {
@@ -294,8 +314,9 @@ export class AmbientBackdrop {
 
       ctx.beginPath();
       ctx.moveTo(0, H);
-      for (let i = 0; i <= 20; i++) {
-        const t = i / 20;
+      const segments = targetFps >= 58 ? 48 : targetFps >= 28 ? 32 : 20;
+      for (let i = 0; i <= segments; i++) {
+        const t = i / segments;
         const y =
           baseY +
           Math.sin(t * 4.5 + p * (1.1 + wave * 0.35)) * amp +

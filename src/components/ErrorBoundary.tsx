@@ -42,13 +42,17 @@ export class ErrorBoundary extends Component<Props, State> {
   override render() {
     if (this.state.hasError) {
       return (
-        <div className="flex min-h-screen flex-col items-center justify-center bg-[#09090d] p-6 text-center text-white">
-          <h2 className="text-sm font-bold">SuperMusic recovered from an error</h2>
-          <p className="mt-1 text-xs text-white/60">{this.state.message}</p>
+        <div className="flex min-h-screen flex-col items-center justify-center bg-[var(--background,#09090b)] p-6 text-center text-[var(--foreground,#fafafa)]">
+          <h2 className="text-sm font-semibold tracking-tight">
+            SuperMusic recovered from an error
+          </h2>
+          <p className="mt-1 max-w-xs text-xs text-[var(--muted-foreground,#a1a1aa)]">
+            {this.state.message}
+          </p>
           <button
             type="button"
             onClick={this.handleReset}
-            className="mt-4 rounded-full bg-violet-500 px-4 py-1.5 text-xs font-semibold text-white hover:bg-violet-400"
+            className="mt-4 inline-flex h-8 cursor-pointer items-center justify-center rounded-[var(--radius-sm,8px)] bg-[var(--primary,#fafafa)] px-4 text-xs font-medium text-[var(--primary-foreground,#09090b)] transition hover:opacity-90"
           >
             Reload View
           </button>

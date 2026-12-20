@@ -41,11 +41,53 @@
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 
+/* shadcn/ui Zinc Dark — matches popup and in-page extension tokens */
+:root {
+  --background: #09090b;
+  --foreground: #fafafa;
+  --card: rgb(255 255 255 / 0.035);
+  --card-subtle: rgb(255 255 255 / 0.02);
+  --secondary: rgb(255 255 255 / 0.06);
+  --secondary-hover: rgb(255 255 255 / 0.11);
+  --secondary-foreground: #f4f4f5;
+  --muted: rgb(255 255 255 / 0.07);
+  --muted-foreground: rgb(244 244 245 / 0.58);
+  --border: rgb(255 255 255 / 0.1);
+  --input: rgb(255 255 255 / 0.14);
+  --switch-off: rgb(255 255 255 / 0.18);
+  --primary: #fafafa;
+  --primary-foreground: #09090b;
+  --sm-accent: #e4e4e7;
+  --accent-soft: color-mix(in srgb, var(--sm-accent, #e4e4e7) 14%, transparent);
+  --accent-border: color-mix(in srgb, var(--sm-accent, #e4e4e7) 48%, transparent);
+  --ring: color-mix(in srgb, var(--sm-accent, #e4e4e7) 65%, transparent);
+  --destructive-fg: #fca5a5;
+  --destructive-border: rgb(248 113 113 / 0.25);
+  --destructive-bg: rgb(239 68 68 / 0.12);
+  --radius-sm: 8px;
+  --radius: 10px;
+  --radius-lg: 12px;
+}
+
 :root,
 html,
 body,
 button,
 input,
+select,
 kbd {
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  -webkit-font-smoothing: antialiased;
+}
+
+select option {
+  background: #141418;
+  color: #fafafa;
 }

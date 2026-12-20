@@ -173,14 +173,14 @@ export function KeybindControls({
   }
 
   return (
-    <div className="space-y-2.5 rounded-2xl border border-white/10 bg-white/[0.04] p-3">
+    <div className="space-y-2.5 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--card)] p-3">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
-            <Keyboard size={14} className="text-violet-400" />
+          <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--foreground)]">
+            <Keyboard size={14} className="text-[var(--muted-foreground)]" />
             <span>{t('shortcutsLabel')}</span>
           </div>
-          <p className="mt-0.5 text-[10.5px] leading-snug text-white/55">
+          <p className="mt-0.5 text-[11px] leading-snug text-[var(--muted-foreground)]">
             {t('shortcutsSub')}
           </p>
         </div>
@@ -192,7 +192,7 @@ export function KeybindControls({
       </div>
 
       {hintError && (
-        <div className="rounded-lg border border-amber-400/35 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-medium text-amber-200">
+        <div className="rounded-[var(--radius-sm)] border border-[var(--destructive-border)] bg-[var(--destructive-bg)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--destructive-fg)]">
           {hintError}
         </div>
       )}
@@ -206,14 +206,14 @@ export function KeybindControls({
             return (
               <div
                 key={id}
-                className="flex items-center justify-between gap-2 rounded-xl border border-white/8 bg-black/25 px-2.5 py-2"
+                className="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--card-subtle)] px-2.5 py-2"
               >
                 <div className="min-w-0">
-                  <div className="text-[11.5px] font-semibold text-white">
+                  <div className="text-[11.5px] font-medium text-[var(--foreground)]">
                     {meta.label}
                   </div>
                   {!compact && (
-                    <div className="text-[10.5px] text-white/55">
+                    <div className="text-[10.5px] text-[var(--muted-foreground)]">
                       {meta.desc}
                     </div>
                   )}
@@ -227,10 +227,10 @@ export function KeybindControls({
                       setRecordingId(isRecording ? null : id);
                     }}
                     title="Click and press new keys (Esc to cancel, Backspace to clear)"
-                    className={`rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
+                    className={`cursor-pointer rounded-md border px-2 py-1 text-[11px] font-medium transition ${
                       isRecording
-                        ? 'animate-pulse border-violet-400 bg-violet-500/30 text-violet-100'
-                        : 'border-white/15 bg-white/[0.08] text-white/90 hover:bg-white/15'
+                        ? 'animate-pulse border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--foreground)]'
+                        : 'border-[var(--border)] bg-[var(--secondary)] text-[var(--foreground)] hover:bg-[var(--secondary-hover)]'
                     }`}
                   >
                     {isRecording ? 'Press keys…' : formatKeyCombo(combo)}
@@ -241,7 +241,7 @@ export function KeybindControls({
                       onClick={() => setKeybindShortcut(id, null)}
                       title="Disable this key"
                       aria-label={`Disable ${meta.label} shortcut`}
-                      className="flex h-6 w-6 items-center justify-center rounded-lg text-white/45 transition hover:bg-white/10 hover:text-white"
+                      className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-[var(--muted-foreground)] transition hover:bg-[var(--muted)] hover:text-[var(--foreground)]"
                     >
                       <X size={12} />
                     </button>
@@ -258,7 +258,7 @@ export function KeybindControls({
               setHintError(null);
               resetKeybinds();
             }}
-            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.05] py-1.5 text-[11px] font-semibold text-white/80 transition hover:bg-white/10 hover:text-white"
+            className="flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--secondary)] text-[11px] font-medium text-[var(--foreground)] transition hover:bg-[var(--secondary-hover)]"
           >
             <RotateCcw size={12} />
             Reset Shortcuts to Defaults

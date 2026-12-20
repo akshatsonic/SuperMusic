@@ -91,7 +91,7 @@ export async function renderRecapCardPng(
   ctx.fillText(topArtists[0]?.artist || 'No Data Yet', 84, 514, 912);
 
   if (topArtists[0]) {
-    ctx.fillStyle = palette.vibrant.hex || '#c084fc';
+    ctx.fillStyle = palette.vibrant.hex || '#e4e4e7';
     ctx.font = '700 28px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.fillText(
       `${formatListeningDuration(topArtists[0].seconds)} • ${topArtists[0].plays} plays`,
@@ -112,7 +112,7 @@ export async function renderRecapCardPng(
     ctx.roundRect(84, rowY, 912, 88, 22);
     ctx.fill();
 
-    ctx.fillStyle = palette.vibrant.hex || '#a855f7';
+    ctx.fillStyle = palette.vibrant.hex || '#e4e4e7';
     ctx.font = '800 32px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.fillText(`#${idx + 1}`, 114, rowY + 55);
 

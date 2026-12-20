@@ -30,9 +30,11 @@ interface ShockwaveRing {
 }
 
 export function StageBackgroundCanvas({
-  stageRootRef,
+  artWrapRef,
+  bgArtRef,
 }: {
-  stageRootRef: RefObject<HTMLDivElement | null>;
+  artWrapRef: RefObject<HTMLDivElement | null>;
+  bgArtRef: RefObject<HTMLImageElement | null>;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const audioEngine = useAudioEngine();
@@ -62,6 +64,7 @@ export function StageBackgroundCanvas({
 
     let rafId = 0;
     let lastTs = performance.now();
+    let lastCanvasDrawMs = 0;
     let phase = 0;
     let lastShockwaveMs = 0;
     let tiltSign = 1;
@@ -103,8 +106,18 @@ export function StageBackgroundCanvas({
         return;
       }
 
-      // Ambient background effects look identical upscaled from <= 960x540 and cut GPU fill cost ~85%
-      const renderScale = Math.min(0.6, 960 / Math.max(1, rawW));
+      const { palette, settings } = useSuperMusicStore.getState();
+      const stg = settings.stage;
+      const targetFps = Math.max(10, Math.min(60, settings.theme.targetFps ?? 30));
+
+      // Scale render sharpness directly with the chosen FPS / performance profile
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const renderScale =
+        targetFps >= 58
+          ? dpr
+          : targetFps >= 28
+            ? Math.min(1, 1440 / Math.max(1, rawW))
+            : Math.min(0.6, 960 / Math.max(1, rawW));
       const targetW = Math.max(1, Math.floor(rawW * renderScale));
       const targetH = Math.max(1, Math.floor(rawH * renderScale));
 
@@ -112,9 +125,6 @@ export function StageBackgroundCanvas({
         canvas.width = targetW;
         canvas.height = targetH;
       }
-
-      const { palette, settings } = useSuperMusicStore.getState();
-      const stg = settings.stage;
       const video = getVideoElement();
       const isPlaying = Boolean(video && !video.paused && !video.ended);
 
@@ -169,10 +179,10 @@ export function StageBackgroundCanvas({
           ? Math.min(0.02, Math.max(0.004, baseC))
           : Math.min(0.35, baseC + shift.chromaBoost * boostScale);
 
-      // Spawn expanding shockwave ring on kick hits
+      // Spawn expanding shockwave ring on kick hits (when Beat Rings are enabled)
       if (
         isPlaying &&
-        stg.backgroundMode !== 'album-blur' &&
+        stg.showBeatRings !== false &&
         beatHeat.beat * stg.beatReactivity > 0.45 &&
         nowMs - lastShockwaveMs > 180
       ) {
@@ -191,33 +201,32 @@ export function StageBackgroundCanvas({
         if (shockwaves.length > 6) shockwaves.shift();
       }
 
-      if (stageRootRef.current) {
-        const rootEl = stageRootRef.current;
-        const pulse = stg.artworkBeatBounce ? shift.scalePulse : 1;
-        const tilt = stg.artworkBeatBounce ? shift.tiltDeg * tiltSign : 0;
+      const artWrapEl = artWrapRef.current;
+      const bgArtEl = bgArtRef.current;
+      const pulse = stg.artworkBeatBounce ? shift.scalePulse : 1;
+      const tilt = stg.artworkBeatBounce ? shift.tiltDeg * tiltSign : 0;
 
-        // Fast GPU compositor-only transform variables
-        rootEl.style.setProperty('--sm-beat-scale', pulse.toFixed(4));
-        rootEl.style.setProperty('--sm-beat-tilt', `${tilt.toFixed(2)}deg`);
-        rootEl.style.setProperty('--sm-bg-scale', shift.bgScale.toFixed(4));
-        rootEl.style.setProperty(
+      // Scope fast GPU compositor-only transform variables strictly to the artwork & bg nodes
+      // (never on the root .sm-stage container, avoiding 60fps style recalcs across 500+ lyric spans)
+      if (artWrapEl) {
+        artWrapEl.style.setProperty('--sm-beat-scale', pulse.toFixed(4));
+        artWrapEl.style.setProperty('--sm-beat-tilt', `${tilt.toFixed(2)}deg`);
+        artWrapEl.style.setProperty(
           '--sm-beat-glow-alpha',
           shift.glowAlpha.toFixed(3)
         );
-
-        // Throttle color/border CSS updates (~12fps) so Stage doesn't recalc styles across lyric lines at 60fps
         if (nowMs - lastCssSlowSyncMs >= 80) {
           lastCssSlowSyncMs = nowMs;
-          rootEl.style.setProperty(
+          artWrapEl.style.setProperty(
             '--sm-beat-hue',
             `${shift.shiftedHue.toFixed(1)}`
           );
-          rootEl.style.setProperty('--sm-art-hue', `${artTone.h.toFixed(1)}`);
-          rootEl.style.setProperty(
+          artWrapEl.style.setProperty('--sm-art-hue', `${artTone.h.toFixed(1)}`);
+          artWrapEl.style.setProperty(
             '--sm-art-glow-chroma',
             `${artGlowChroma.toFixed(3)}`
           );
-          rootEl.style.setProperty(
+          artWrapEl.style.setProperty(
             '--sm-art-border-color',
             oklchToCss(
               isMonoCover ? 0.85 : 0.76,
@@ -228,8 +237,19 @@ export function StageBackgroundCanvas({
           );
         }
       }
+      if (bgArtEl) {
+        bgArtEl.style.setProperty('--sm-bg-scale', shift.bgScale.toFixed(4));
+      }
 
       phase += dtSec * (0.34 * shift.speedMult);
+
+      // Respect user target FPS (60 = native monitor rate; 15/24/30 = throttled for cooler laptops)
+      const frameInterval = targetFps >= 58 ? 0 : 1000 / targetFps;
+      if (nowMs - lastCanvasDrawMs < frameInterval) {
+        rafId = window.requestAnimationFrame(draw);
+        return;
+      }
+      lastCanvasDrawMs = nowMs;
 
       const ctx = canvas.getContext('2d');
       if (ctx && rawW > 0 && rawH > 0) {
@@ -378,62 +398,94 @@ export function StageBackgroundCanvas({
             ctx.fillStyle = grad;
             ctx.fill();
           }
-        } else if (stg.backgroundMode === 'vinyl-ember') {
-          const speedScale = 0.7 + beatHeat.heat * 2.5 * stg.heatSensitivity;
-          const beatBoost = 1 + beatHeat.beat * 1.75 * stg.beatReactivity;
-
-          for (const p of embers) {
-            p.x += p.vx * dtSec * speedScale;
-            p.y += p.vy * dtSec * speedScale;
-            if (p.y < -0.05) {
-              p.y = 1.05;
-              p.x = Math.random();
-            }
-            if (p.x < 0) p.x = 1;
-            if (p.x > 1) p.x = 0;
-
-            const px = p.x * W;
-            const py = p.y * H;
-            const radius = p.r * beatBoost;
-            const g = ctx.createRadialGradient(px, py, 0, px, py, radius * 4.5);
-            g.addColorStop(
+        } else if (stg.backgroundMode === 'album-blur') {
+          // Subtle beat & heat glow wash over the blurred album art
+          const blurAuraAlpha = Math.min(
+            0.55,
+            beatHeat.heat * 0.22 * stg.heatSensitivity +
+              beatHeat.beat * 0.24 * stg.beatReactivity
+          );
+          if (blurAuraAlpha > 0.02) {
+            const blurAura = ctx.createRadialGradient(
+              artCenterX,
+              artCenterY,
+              12,
+              artCenterX,
+              artCenterY,
+              Math.max(W, H) * (0.4 + beatHeat.thump * 0.14 * stg.beatReactivity)
+            );
+            blurAura.addColorStop(
               0,
               oklchToCss(
-                0.8 + shift.lightBoost * 0.45,
-                clampStageChroma(palette.accent.c, 1),
+                0.56 + shift.lightBoost * 0.7,
+                clampStageChroma(palette.vibrant.c, 0.8),
                 shift.shiftedHue,
-                Math.min(1, p.alpha * (0.65 + beatHeat.heat * 0.5))
+                blurAuraAlpha
               )
             );
-            g.addColorStop(1, 'transparent');
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.arc(px, py, radius * 4.5, 0, Math.PI * 2);
-            ctx.fill();
+            blurAura.addColorStop(1, 'transparent');
+            ctx.fillStyle = blurAura;
+            ctx.fillRect(0, 0, W, H);
+          }
+        } else if (stg.backgroundMode === 'vinyl-ember') {
+          if (stg.showParticles !== false) {
+            const speedScale = 0.7 + beatHeat.heat * 2.5 * stg.heatSensitivity;
+            const beatBoost = 1 + beatHeat.beat * 1.75 * stg.beatReactivity;
+
+            for (const p of embers) {
+              p.x += p.vx * dtSec * speedScale;
+              p.y += p.vy * dtSec * speedScale;
+              if (p.y < -0.05) {
+                p.y = 1.05;
+                p.x = Math.random();
+              }
+              if (p.x < 0) p.x = 1;
+              if (p.x > 1) p.x = 0;
+
+              const px = p.x * W;
+              const py = p.y * H;
+              const radius = p.r * beatBoost;
+              const g = ctx.createRadialGradient(px, py, 0, px, py, radius * 4.5);
+              g.addColorStop(
+                0,
+                oklchToCss(
+                  0.8 + shift.lightBoost * 0.45,
+                  clampStageChroma(palette.accent.c, 1),
+                  shift.shiftedHue,
+                  Math.min(1, p.alpha * (0.65 + beatHeat.heat * 0.5))
+                )
+              );
+              g.addColorStop(1, 'transparent');
+              ctx.fillStyle = g;
+              ctx.beginPath();
+              ctx.arc(px, py, radius * 4.5, 0, Math.PI * 2);
+              ctx.fill();
+            }
           }
         }
 
         // 3. Draw & advance expanding beat shockwaves centered on the cover art
-        for (let i = shockwaves.length - 1; i >= 0; i--) {
-          const sw = shockwaves[i]!;
-          sw.radius += dtSec * Math.max(W, H) * 0.55;
-          sw.alpha *= Math.exp(-dtSec * 3.4);
-          if (sw.alpha < 0.015 || sw.radius > sw.maxRadius) {
-            shockwaves.splice(i, 1);
-            continue;
+        if (stg.showBeatRings !== false) {
+          for (let i = shockwaves.length - 1; i >= 0; i--) {
+            const sw = shockwaves[i]!;
+            sw.radius += dtSec * Math.max(W, H) * 0.55;
+            sw.alpha *= Math.exp(-dtSec * 3.4);
+            if (sw.alpha < 0.015 || sw.radius > sw.maxRadius) {
+              shockwaves.splice(i, 1);
+              continue;
+            }
+            ctx.strokeStyle = oklchToCss(0.76, sw.chroma, sw.hue, sw.alpha);
+            ctx.lineWidth = sw.lineWidth;
+            ctx.beginPath();
+            ctx.arc(artCenterX, artCenterY, sw.radius, 0, Math.PI * 2);
+            ctx.stroke();
           }
-          ctx.strokeStyle = oklchToCss(0.76, sw.chroma, sw.hue, sw.alpha);
-          ctx.lineWidth = sw.lineWidth;
-          ctx.beginPath();
-          ctx.arc(artCenterX, artCenterY, sw.radius, 0, Math.PI * 2);
-          ctx.stroke();
+        } else if (shockwaves.length > 0) {
+          shockwaves.length = 0;
         }
 
         // 4. Screen-edge bass flash vignette on heavy kicks
-        if (
-          stg.backgroundMode !== 'album-blur' &&
-          beatHeat.beat * stg.beatReactivity > 0.25
-        ) {
+        if (beatHeat.beat * stg.beatReactivity > 0.25) {
           const edgeAlpha = Math.min(
             0.34,
             (beatHeat.beat * stg.beatReactivity - 0.25) * 0.28
@@ -479,7 +531,8 @@ export function StageBackgroundCanvas({
     heatSensitivity,
     backgroundDim,
     artworkBeatBounce,
-    stageRootRef,
+    artWrapRef,
+    bgArtRef,
   ]);
 
   return <canvas ref={canvasRef} className="sm-stage-bg-canvas" />;

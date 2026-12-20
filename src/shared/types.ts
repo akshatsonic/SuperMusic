@@ -9,6 +9,8 @@ export type SpicetifySkinId =
 
 export type AppearanceMode = 'dark' | 'light' | 'system';
 
+export type PerformanceProfileId = 'low' | 'medium' | 'high';
+
 export type VisualizerId =
   | 'ambient-pulse'
   | 'spectrum-bars'
@@ -105,6 +107,7 @@ export interface ThemeSettings {
   liveVideoColors: boolean;
   beatReactive: boolean;
   beatIntensity: number;
+  targetFps: number;
   customCssEnabled: boolean;
   customCss: string;
 }
@@ -125,6 +128,7 @@ export interface AudioSettings {
   vibeMode: VibeModeId;
   playbackRate: number;
   preservesPitch: boolean;
+  pitchSemitones: number;
   reverbMix: number;
   stereoWidth: number;
   fadeEnabled: boolean;
@@ -145,6 +149,7 @@ export interface PolishSettings {
   lyricsFontSize: number;
   hideCast: boolean;
   hideDislike: boolean;
+  hideLike: boolean;
   hideUpgradePrompts: boolean;
   cinemaMode: boolean;
   cinemaMediaView: 'video' | 'cover';
@@ -189,6 +194,8 @@ export interface StageSettings {
   artworkStyle: StageArtworkStyle;
   artworkBeatBounce: boolean;
   showVisualizerInStage: boolean;
+  showBeatRings: boolean;
+  showParticles: boolean;
   autoCenterWithoutLyrics: boolean;
   autoHideControls: boolean;
 }
@@ -308,6 +315,7 @@ export interface TrackStat {
   title: string;
   artist: string;
   artworkUrl: string;
+  videoId?: string | null;
   plays: number;
   seconds: number;
   lastPlayedAt: number;

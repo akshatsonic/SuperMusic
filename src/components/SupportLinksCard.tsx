@@ -7,6 +7,7 @@ import {
   getMailtoUrl,
 } from '../shared/links';
 import { useSuperMusicStore } from '../shared/store';
+import { Card } from './ui';
 
 interface SupportLinksCardProps {
   overlayStyle?: boolean;
@@ -92,10 +93,12 @@ export function SupportLinksCard({
   }
 
   return (
-    <div className="space-y-2.5 rounded-2xl border border-white/10 bg-white/[0.04] p-3">
+    <Card className="space-y-2.5 p-3">
       <div>
-        <div className="text-xs font-bold text-white">{t('supportTitle')}</div>
-        <p className="mt-0.5 text-[11px] leading-snug text-white/60">
+        <div className="text-xs font-semibold text-[var(--foreground)]">
+          {t('supportTitle')}
+        </div>
+        <p className="mt-0.5 text-[11px] leading-snug text-[var(--muted-foreground)]">
           {t('supportDesc')}
         </p>
       </div>
@@ -104,27 +107,27 @@ export function SupportLinksCard({
         <button
           type="button"
           onClick={handleRate}
-          className="flex flex-col items-center justify-center gap-1 rounded-xl border border-amber-400/35 bg-amber-500/15 px-2 py-2 text-[11px] font-bold text-amber-100 transition hover:bg-amber-500/25"
+          className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-[var(--radius-sm)] border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-2 text-[11px] font-medium text-[var(--foreground)] transition hover:opacity-90"
         >
-          <Star size={14} className="text-amber-300" />
+          <Star size={14} className="text-[var(--foreground)]" />
           <span className="truncate">{t('rateUsBtn')}</span>
         </button>
 
         <button
           type="button"
           onClick={() => openExternal(getMailtoUrl('issue'))}
-          className="flex flex-col items-center justify-center gap-1 rounded-xl border border-white/10 bg-white/[0.06] px-2 py-2 text-[11px] font-semibold text-white/90 transition hover:bg-white/12"
+          className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--secondary)] px-2 py-2 text-[11px] font-medium text-[var(--foreground)] transition hover:bg-[var(--secondary-hover)]"
         >
-          <Bug size={14} className="text-rose-300" />
+          <Bug size={14} className="text-[var(--muted-foreground)]" />
           <span className="truncate">{t('reportIssueBtn')}</span>
         </button>
 
         <button
           type="button"
           onClick={() => openExternal(getMailtoUrl('collab'))}
-          className="flex flex-col items-center justify-center gap-1 rounded-xl border border-white/10 bg-white/[0.06] px-2 py-2 text-[11px] font-semibold text-white/90 transition hover:bg-white/12"
+          className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--secondary)] px-2 py-2 text-[11px] font-medium text-[var(--foreground)] transition hover:bg-[var(--secondary-hover)]"
         >
-          <Handshake size={14} className="text-violet-300" />
+          <Handshake size={14} className="text-[var(--muted-foreground)]" />
           <span className="truncate">{t('collabBtn')}</span>
         </button>
       </div>
@@ -132,17 +135,17 @@ export function SupportLinksCard({
       <button
         type="button"
         onClick={copyEmail}
-        className="flex w-full items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/30 px-2.5 py-1.5 text-[11px] text-white/80 transition hover:border-violet-400/40 hover:text-white"
+        className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--card-subtle)] px-2.5 py-1.5 text-[11px] text-[var(--muted-foreground)] transition hover:border-[var(--input)] hover:text-[var(--foreground)]"
       >
         <span className="flex items-center gap-1.5 truncate font-medium">
-          <Mail size={12} className="shrink-0 text-violet-300" />
+          <Mail size={12} className="shrink-0" />
           <span className="truncate">{DEVELOPER_EMAIL}</span>
         </span>
-        <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] font-bold">
+        <span className="inline-flex shrink-0 items-center gap-1 rounded bg-[var(--muted)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--foreground)]">
           {copied ? <Check size={10} /> : <Copy size={10} />}
           {copied ? t('emailCopied') : t('copyEmailBtn')}
         </span>
       </button>
-    </div>
+    </Card>
   );
 }

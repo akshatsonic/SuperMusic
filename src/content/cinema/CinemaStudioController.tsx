@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import {
   ArrowLeft,
+  AudioLines,
   ChevronDown,
   Disc3,
   ExternalLink,
@@ -18,7 +19,6 @@ import type {
   ArtistRelease,
   TrackArtistCandidate,
 } from '../../lib/artist/ytmArtistParser';
-import { oklchToCss } from '../../lib/color/oklch';
 import {
   ensureShadowPlusJakartaCss,
   UI_FONT_FAMILY,
@@ -31,6 +31,10 @@ import {
   getVideoIdFromPage,
   syncNativeAvMode,
 } from '../dom/ytmSelectors';
+import {
+  AudioMixerPanel,
+  isAudioMixerModified,
+} from '../audio/AudioMixerPanel';
 import {
   fetchAlbumDetail,
   fetchArtistProfileByBrowseId,
@@ -203,13 +207,32 @@ const CINEMA_MEDIA_CSS = /* css */ `
   }
 
   .sm-cm-switch-btn--active {
-    background: var(--cm-accent, #ffffff);
-    color: var(--cm-accent-ink, #09090d);
+    background: var(--sm-accent, #e2e8f0);
+    color: var(--sm-accent-ink, #09090d);
   }
 
   .sm-cm-switch-btn--active:hover {
-    background: var(--cm-accent, #ffffff);
-    color: var(--cm-accent-ink, #09090d);
+    background: var(--sm-accent, #e2e8f0);
+    color: var(--sm-accent-ink, #09090d);
+  }
+  .sm-cm-switch-sep {
+    width: 1px;
+    height: 14px;
+    margin: 0 2px;
+    background: rgb(255 255 255 / 0.16);
+    flex-shrink: 0;
+  }
+
+  .sm-cm-switch-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--sm-accent, #e2e8f0);
+    flex-shrink: 0;
+  }
+
+  .sm-cm-switch-btn--active .sm-cm-switch-dot {
+    background: var(--sm-accent-ink, #09090d);
   }
 `;
 
@@ -221,6 +244,18 @@ const CINEMA_ARTIST_CSS = /* css */ `
     height: 100%;
     font-family: ${UI_FONT_FAMILY} !important;
     -webkit-font-smoothing: antialiased;
+    --ca-bg: var(--sm-bg-playerbar, rgb(14 14 22 / 0.72));
+    --ca-border: var(--sm-border-subtle, rgb(255 255 255 / 0.12));
+    --ca-divider: var(--sm-divider, rgb(255 255 255 / 0.08));
+    --ca-ink-1: var(--sm-ink-1, #f8fafc);
+    --ca-ink-2: var(--sm-ink-2, rgb(241 245 249 / 0.72));
+    --ca-ink-3: var(--sm-ink-3, rgb(241 245 249 / 0.48));
+    --ca-accent: var(--sm-accent, #e2e8f0);
+    --ca-accent-ink: var(--sm-accent-ink, #09090d);
+    --ca-accent-soft: var(--sm-accent-soft, rgb(226 232 240 / 0.16));
+    --ca-accent-border: var(--sm-accent-border, rgb(226 232 240 / 0.36));
+    --ca-tile-bg: var(--sm-pill-bg, rgb(255 255 255 / 0.06));
+    --ca-tile-hover: var(--sm-pill-hover, rgb(255 255 255 / 0.14));
   }
   *,
   *::before,
@@ -395,7 +430,7 @@ const CINEMA_ARTIST_CSS = /* css */ `
     font-weight: 700;
     letter-spacing: 0.07em;
     text-transform: uppercase;
-    color: var(--ca-accent, #c4b5fd);
+    color: var(--ca-accent, #e2e8f0);
     margin-bottom: 1px;
   }
 
@@ -881,17 +916,13 @@ function CinemaMediaOverlay() {
   const artistCollapsed = useSuperMusicStore(
     (s) => s.settings.polish.cinemaArtistCollapsed
   );
+  const audio = useSuperMusicStore((s) => s.settings.audio);
   const updatePolish = useSuperMusicStore((s) => s.updatePolish);
   const nowPlaying = useSuperMusicStore((s) => s.nowPlaying);
-  const palette = useSuperMusicStore((s) => s.palette);
+  const [mixerOpen, setMixerOpen] = useState(false);
+  const mixerModified = isAudioMixerModified(audio);
 
   const cover = nowPlaying.hiResArtworkUrl || nowPlaying.artworkUrl;
-  const isMono = palette.vibrant.c < 0.03;
-  const accentCss = oklchToCss(
-    isMono ? 0.94 : 0.78,
-    isMono ? 0.01 : Math.min(0.24, palette.vibrant.c),
-    palette.vibrant.h
-  );
 
   const stopPlayerEvent = (e: React.SyntheticEvent) => {
     e.stopPropagation();
@@ -910,8 +941,6 @@ function CinemaMediaOverlay() {
           position: 'absolute',
           inset: 0,
           pointerEvents: 'none',
-          '--cm-accent': accentCss,
-          '--cm-accent-ink': '#09090d',
         } as React.CSSProperties
       }
     >
@@ -978,11 +1007,30 @@ function CinemaMediaOverlay() {
       <div
         className="sm-cm-switcher"
         role="group"
-        aria-label="Cinema media view"
+        aria-label="Cinema media controls"
         onClick={stopPlayerEvent}
         onMouseDown={stopPlayerEvent}
         onPointerDown={stopPlayerEvent}
       >
+        <button
+          type="button"
+          className={`sm-cm-switch-btn ${
+            mixerOpen ? 'sm-cm-switch-btn--active' : ''
+          }`}
+          aria-pressed={mixerOpen}
+          title="Audio Mixer (Pitch, Speed, Reverb, 10-Band EQ)"
+          onMouseDown={stopPlayerEvent}
+          onPointerDown={stopPlayerEvent}
+          onClick={(e) => {
+            e.stopPropagation();
+            setMixerOpen((v) => !v);
+          }}
+        >
+          <AudioLines size={12} />
+          <span>Mixer</span>
+          {mixerModified && <span className="sm-cm-switch-dot" aria-hidden="true" />}
+        </button>
+        <span className="sm-cm-switch-sep" aria-hidden="true" />
         <button
           type="button"
           className={`sm-cm-switch-btn ${
@@ -1008,14 +1056,19 @@ function CinemaMediaOverlay() {
           <span>Video</span>
         </button>
       </div>
+
+      {mixerOpen && (
+        <AudioMixerPanel
+          variant="popover"
+          onClose={() => setMixerOpen(false)}
+        />
+      )}
     </div>
   );
 }
 
 function CinemaArtistProfileCard() {
   const nowPlaying = useSuperMusicStore((s) => s.nowPlaying);
-  const palette = useSuperMusicStore((s) => s.palette);
-  const theme = useSuperMusicStore((s) => s.settings.theme);
   const artistCollapsed = useSuperMusicStore(
     (s) => s.settings.polish.cinemaArtistCollapsed
   );
@@ -1145,49 +1198,6 @@ function CinemaArtistProfileCard() {
       );
     });
   };
-
-  const isLight =
-    theme.active === 'frosted' ||
-    (theme.active !== 'oled' && theme.appearance === 'light');
-  const isMono = palette.vibrant.c < 0.03;
-  const vib = Math.max(0.3, Math.min(1.5, theme.vibrancy));
-  const accC = isMono ? 0.015 : Math.min(0.26, palette.vibrant.c * vib);
-  const domC = isMono ? 0.012 : Math.min(0.2, palette.dominant.c * vib);
-
-  const styleVars = {
-    '--ca-bg': isLight
-      ? oklchToCss(0.97, domC * 0.16, palette.dominant.h, 0.72)
-      : oklchToCss(0.16, domC * 0.28, palette.dominant.h, 0.56),
-    '--ca-border': isLight
-      ? 'rgb(15 23 42 / 0.11)'
-      : 'rgb(255 255 255 / 0.11)',
-    '--ca-divider': isLight
-      ? 'rgb(15 23 42 / 0.08)'
-      : 'rgb(255 255 255 / 0.08)',
-    '--ca-ink-1': isLight ? '#0f172a' : '#f8fafc',
-    '--ca-ink-2': isLight ? '#334155' : 'rgb(241 245 249 / 0.72)',
-    '--ca-ink-3': isLight ? '#64748b' : 'rgb(241 245 249 / 0.48)',
-    '--ca-accent': oklchToCss(isLight ? 0.48 : 0.78, accC, palette.vibrant.h),
-    '--ca-accent-ink': isLight ? '#ffffff' : '#09090d',
-    '--ca-accent-soft': oklchToCss(
-      isLight ? 0.88 : 0.34,
-      accC * 0.65,
-      palette.vibrant.h,
-      isLight ? 0.48 : 0.34
-    ),
-    '--ca-accent-border': oklchToCss(
-      isLight ? 0.56 : 0.76,
-      accC * 0.8,
-      palette.vibrant.h,
-      0.4
-    ),
-    '--ca-tile-bg': isLight
-      ? 'rgb(255 255 255 / 0.56)'
-      : 'rgb(255 255 255 / 0.055)',
-    '--ca-tile-hover': isLight
-      ? 'rgb(255 255 255 / 0.88)'
-      : 'rgb(255 255 255 / 0.12)',
-  } as React.CSSProperties;
 
   const selectedCandidate = trackArtists[selectedArtistIdx];
   const displayName =
@@ -1773,7 +1783,6 @@ function CinemaArtistProfileCard() {
       className={`sm-ca-shell ${
         artistCollapsed ? 'sm-ca-shell--collapsed' : ''
       }`}
-      style={styleVars}
     >
       <button
         type="button"

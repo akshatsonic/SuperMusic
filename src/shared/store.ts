@@ -5,6 +5,7 @@ import {
   DEFAULT_SETTINGS,
   DEFAULT_STATS,
   EQ_PRESETS,
+  PERFORMANCE_PROFILES,
   VIBE_PRESETS,
   mergeSettings,
 } from './defaults';
@@ -19,6 +20,7 @@ import type {
   ListeningStats,
   LyricsData,
   NowPlayingState,
+  PerformanceProfileId,
   PlayerUiState,
   PlaylistFolder,
   PolishSettings,
@@ -54,6 +56,8 @@ interface SuperMusicStoreState {
   // v2 in-page / live session UI states
   drawerOpen: boolean;
   drawerTab: 'theme' | 'audio' | 'polish' | 'stats' | 'tools';
+  statsPageOpen: boolean;
+  settingsPageOpen: boolean;
   stageOpen: boolean;
   commandPaletteOpen: boolean;
   pipOpen: boolean;
@@ -70,6 +74,7 @@ interface SuperMusicStoreState {
   normalizerGainDb: number;
 
   updateTheme: (patch: Partial<ThemeSettings>) => void;
+  applyPerformanceProfile: (profile: PerformanceProfileId) => void;
   updateVisualizer: (patch: Partial<VisualizerSettings>) => void;
   updateAudio: (patch: Partial<AudioSettings>) => void;
   applyEqPreset: (preset: Exclude<EqPresetId, 'custom'>) => void;
@@ -87,6 +92,8 @@ interface SuperMusicStoreState {
   setPlayerUiState: (state: PlayerUiState) => void;
   setDrawerOpen: (open: boolean) => void;
   setDrawerTab: (tab: 'theme' | 'audio' | 'polish' | 'stats' | 'tools') => void;
+  setStatsPageOpen: (open: boolean) => void;
+  setSettingsPageOpen: (open: boolean) => void;
   setStageOpen: (open: boolean) => void;
   setCommandPaletteOpen: (open: boolean) => void;
   setPipOpen: (open: boolean) => void;
@@ -138,6 +145,8 @@ export const useSuperMusicStore = create<SuperMusicStoreState>((set, get) => ({
 
   drawerOpen: false,
   drawerTab: 'theme',
+  statsPageOpen: false,
+  settingsPageOpen: false,
   stageOpen: false,
   commandPaletteOpen: false,
   pipOpen: false,
@@ -157,6 +166,20 @@ export const useSuperMusicStore = create<SuperMusicStoreState>((set, get) => ({
     const next: SuperMusicSettings = {
       ...get().settings,
       theme: { ...get().settings.theme, ...patch },
+    };
+    set({ settings: next });
+    writeStorage(STORAGE_KEYS.SETTINGS, next);
+  },
+
+  applyPerformanceProfile: (profile) => {
+    const spec = PERFORMANCE_PROFILES[profile];
+    const current = get().settings;
+    const next: SuperMusicSettings = {
+      ...current,
+      theme: { ...current.theme, ...spec.theme },
+      visualizer: { ...current.visualizer, ...spec.visualizer },
+      polish: { ...current.polish, ...spec.polish },
+      stage: { ...current.stage, ...spec.stage },
     };
     set({ settings: next });
     writeStorage(STORAGE_KEYS.SETTINGS, next);
@@ -222,6 +245,7 @@ export const useSuperMusicStore = create<SuperMusicStoreState>((set, get) => ({
         vibeMode: mode,
         playbackRate: preset.playbackRate,
         preservesPitch: preset.preservesPitch,
+        pitchSemitones: preset.pitchSemitones,
         reverbMix: preset.reverbMix,
         stereoWidth: preset.stereoWidth,
       },
@@ -346,6 +370,18 @@ export const useSuperMusicStore = create<SuperMusicStoreState>((set, get) => ({
 
   setDrawerOpen: (drawerOpen) => set({ drawerOpen }),
   setDrawerTab: (drawerTab) => set({ drawerTab }),
+  setStatsPageOpen: (statsPageOpen) =>
+    set((s) => ({
+      statsPageOpen,
+      settingsPageOpen: statsPageOpen ? false : s.settingsPageOpen,
+      drawerOpen: statsPageOpen ? false : s.drawerOpen,
+    })),
+  setSettingsPageOpen: (settingsPageOpen) =>
+    set((s) => ({
+      settingsPageOpen,
+      statsPageOpen: settingsPageOpen ? false : s.statsPageOpen,
+      drawerOpen: false,
+    })),
   setStageOpen: (stageOpen) => set({ stageOpen }),
   setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
   setPipOpen: (pipOpen) => set({ pipOpen }),

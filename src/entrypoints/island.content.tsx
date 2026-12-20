@@ -83,7 +83,7 @@ const ISLAND_CSS = /* css */ `
     -webkit-backdrop-filter: blur(22px) saturate(180%);
     box-shadow:
       0 14px 36px rgb(0 0 0 / 0.45),
-      0 0 28px var(--hi-glow, rgb(168 85 247 / 0.28)),
+      0 0 28px var(--hi-glow, rgb(255 255 255 / 0.14)),
       inset 0 1px 0 rgb(255 255 255 / 0.14);
     overflow: hidden;
     transition:
@@ -105,7 +105,7 @@ const ISLAND_CSS = /* css */ `
     padding: 13px 15px 13px;
     box-shadow:
       0 22px 54px rgb(0 0 0 / 0.58),
-      0 0 38px var(--hi-glow, rgb(168 85 247 / 0.38)),
+      0 0 38px var(--hi-glow, rgb(255 255 255 / 0.2)),
       inset 0 1px 0 rgb(255 255 255 / 0.16);
   }
 
@@ -899,7 +899,7 @@ function HyperIslandApp() {
                   type="button"
                   className="sm-ibtn"
                   title="Like"
-                  style={{ color: nowPlaying.isLiked ? '#f472b6' : '#fff' }}
+                  style={{ color: nowPlaying.isLiked ? 'var(--hi-accent, #e4e4e7)' : '#fff' }}
                   onClick={() => sendCommand('like')}
                 >
                   <Heart

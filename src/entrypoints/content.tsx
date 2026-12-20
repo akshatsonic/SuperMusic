@@ -16,6 +16,8 @@ import { executePlayerCommand } from '../content/dom/ytmSelectors';
 import { LyricsService } from '../content/lyrics/LyricsService';
 import { AudioEngineContext } from '../content/overlay/AudioEngineContext';
 import { OverlayApp } from '../content/overlay/OverlayApp';
+import { SettingsPageController } from '../content/settings/SettingsPageController';
+import { StatsPageController } from '../content/stats/StatsPageController';
 import { StatsTracker } from '../content/stats/StatsTracker';
 import { PageBeatReactor } from '../content/theme/PageBeatReactor';
 import { ThemeManager } from '../content/theme/ThemeManager';
@@ -47,6 +49,8 @@ export default defineContentScript({
       ['SleepTimer', new SleepTimerController()],
       ['LyricsService', new LyricsService()],
       ['StatsTracker', new StatsTracker()],
+      ['StatsPage', new StatsPageController()],
+      ['SettingsPage', new SettingsPageController(audioEngine)],
       ['NativeEmbeds', new YtmNativeEmbeds()],
       ['PageBeatReactor', new PageBeatReactor(audioEngine)],
       ['VideoAmbienceSync', new VideoAmbienceSync()],

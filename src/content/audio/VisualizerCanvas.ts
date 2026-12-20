@@ -23,6 +23,7 @@ export class VisualizerCanvas {
   private timeData = new Uint8Array(new ArrayBuffer(2048));
   private peaks = new Float32Array(64);
   private lastTs = performance.now();
+  private lastDrawMs = 0;
   private lastPalette: ExtractedPalette | null = null;
   private targetVizPalette: VisualizerPalette | null = null;
   private currentVizPalette: VisualizerPalette | null = null;
@@ -144,15 +145,29 @@ export class VisualizerCanvas {
   }
 
   private draw = (nowMs: number): void => {
-    const dtSec = Math.max(0.004, Math.min(0.08, (nowMs - this.lastTs) / 1000));
-    this.lastTs = nowMs;
-
     if (!this.shouldRender() || !this.canvas) {
       this.rafId = null;
       return;
     }
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const { settings, palette } = useSuperMusicStore.getState();
+    const targetFps = Math.max(10, Math.min(60, settings.theme.targetFps ?? 30));
+    const frameInterval = targetFps >= 58 ? 0 : 1000 / targetFps;
+    if (nowMs - this.lastDrawMs < frameInterval) {
+      this.rafId = window.requestAnimationFrame(this.draw);
+      return;
+    }
+    this.lastDrawMs = nowMs;
+
+    const dtSec = Math.max(0.004, Math.min(0.08, (nowMs - this.lastTs) / 1000));
+    this.lastTs = nowMs;
+
+    const dpr =
+      targetFps >= 58
+        ? Math.min(window.devicePixelRatio || 1, 2)
+        : targetFps >= 28
+          ? Math.min(window.devicePixelRatio || 1, 1.5)
+          : 1;
     const w = this.boxW || this.canvas.clientWidth;
     const h = this.boxH || this.canvas.clientHeight;
     const targetW = Math.max(1, Math.floor(w * dpr));
@@ -177,7 +192,6 @@ export class VisualizerCanvas {
       const hasTime = this.audioEngine.getTimeDomainData(this.timeData);
 
       if (hasFreq && hasTime) {
-        const { settings, palette } = useSuperMusicStore.getState();
         if (palette !== this.lastPalette || !this.targetVizPalette) {
           this.lastPalette = palette;
           this.targetVizPalette = buildVisualizerPalette(palette);

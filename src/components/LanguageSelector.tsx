@@ -1,6 +1,7 @@
 import { Globe } from 'lucide-react';
 import { SUPPORTED_LANGUAGES, useI18n } from '../shared/i18n';
 import type { LanguageSetting } from '../shared/types';
+import { Card } from './ui';
 
 interface LanguageSelectorProps {
   compact?: boolean;
@@ -37,14 +38,14 @@ export function LanguageSelector({
   }
 
   return (
-    <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2">
+    <Card className="flex items-center justify-between gap-2 px-3 py-2">
       <div className="min-w-0">
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
-          <Globe size={13} className="text-violet-300" />
+        <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--foreground)]">
+          <Globe size={13} className="shrink-0 text-[var(--muted-foreground)]" />
           <span>{t('languageLabel')}</span>
         </div>
         {!compact && (
-          <p className="mt-0.5 text-[10.5px] text-white/55">
+          <p className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">
             {t('languageSub')}
           </p>
         )}
@@ -54,7 +55,7 @@ export function LanguageSelector({
         aria-label={t('languageLabel')}
         value={langSetting}
         onChange={(e) => setLanguage(e.target.value as LanguageSetting)}
-        className="max-w-[165px] cursor-pointer rounded-lg border border-white/15 bg-[#12121d] px-2.5 py-1.5 text-xs font-semibold text-white focus:border-violet-400 focus:outline-none"
+        className="h-8 max-w-[160px] cursor-pointer rounded-[var(--radius-sm)] border border-[var(--input)] bg-[var(--secondary)] px-2.5 text-xs font-medium text-[var(--foreground)] transition-colors focus-visible:border-[var(--ring)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--ring)]"
       >
         {SUPPORTED_LANGUAGES.map((lang) => (
           <option key={lang.code} value={lang.code}>
@@ -62,6 +63,6 @@ export function LanguageSelector({
           </option>
         ))}
       </select>
-    </div>
+    </Card>
   );
 }

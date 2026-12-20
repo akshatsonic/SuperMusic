@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
+import { formatSemitones } from '../lib/audio/pitchShifter';
 import { EQ_BAND_LABELS, VIBE_PRESETS } from '../shared/defaults';
 import { useSuperMusicStore } from '../shared/store';
 import type { EqPresetId, VibeModeId, VisualizerId } from '../shared/types';
 import { SettingRow, SliderField, ToggleSwitch } from './UiPrimitives';
+import { Badge, SectionLabel, Slider } from './ui';
 
 const VISUALIZERS: Array<{ id: VisualizerId; name: string; desc: string }> = [
   { id: 'ambient-pulse', name: 'Glow Pulse', desc: 'Soft glow moves with bass' },
@@ -38,9 +40,7 @@ export function AudioControls() {
   return (
     <div className="space-y-3">
       <div>
-        <div className="mb-1.5 text-[10px] font-bold tracking-wider text-white/45 uppercase">
-          1-Click Sound Effects
-        </div>
+        <SectionLabel>Sound Effects</SectionLabel>
         <div className="flex flex-wrap gap-1.5">
           {(Object.keys(VIBE_PRESETS) as VibeModeId[]).map((mode) => (
             <button
@@ -48,10 +48,10 @@ export function AudioControls() {
               type="button"
               onClick={() => applyVibeMode(mode)}
               title={VIBE_PRESETS[mode].desc}
-              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+              className={`cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-medium transition ${
                 audio.vibeMode === mode
-                  ? 'bg-violet-500 text-white shadow'
-                  : 'border border-white/10 bg-white/[0.05] text-white/75 hover:bg-white/10'
+                  ? 'border-transparent bg-[var(--primary)] text-[var(--primary-foreground)]'
+                  : 'border-[var(--border)] bg-[var(--secondary)] text-[var(--muted-foreground)] hover:bg-[var(--secondary-hover)] hover:text-[var(--foreground)]'
               }`}
             >
               {VIBE_PRESETS[mode].label}
@@ -61,29 +61,23 @@ export function AudioControls() {
       </div>
 
       <div>
-        <div className="mb-1.5 text-[10px] font-bold tracking-wider text-white/45 uppercase">
-          Sound Style (Equalizer)
-        </div>
+        <SectionLabel>Equalizer Preset</SectionLabel>
         <div className="flex flex-wrap gap-1.5">
           {EQ_PRESETS.map((p) => (
             <button
               key={p.id}
               type="button"
               onClick={() => applyEqPreset(p.id)}
-              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+              className={`cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-medium transition ${
                 audio.preset === p.id
-                  ? 'bg-violet-500 text-white'
-                  : 'border border-white/10 bg-white/[0.05] text-white/75 hover:bg-white/10'
+                  ? 'border-transparent bg-[var(--primary)] text-[var(--primary-foreground)]'
+                  : 'border-[var(--border)] bg-[var(--secondary)] text-[var(--muted-foreground)] hover:bg-[var(--secondary-hover)] hover:text-[var(--foreground)]'
               }`}
             >
               {p.label}
             </button>
           ))}
-          {audio.preset === 'custom' && (
-            <span className="rounded-full bg-fuchsia-500/25 px-2.5 py-1 text-[11px] font-semibold text-fuchsia-200">
-              Custom
-            </span>
-          )}
+          {audio.preset === 'custom' && <Badge variant="default">Custom</Badge>}
         </div>
       </div>
 
@@ -107,14 +101,18 @@ export function AudioControls() {
               key={viz.id}
               type="button"
               onClick={() => updateVisualizer({ active: viz.id, enabled: true })}
-              className={`rounded-xl border p-2.5 text-left transition ${
-                active
-                  ? 'border-violet-400/80 bg-violet-500/15'
-                  : 'border-white/8 bg-white/[0.03] hover:bg-white/[0.07]'
-              }`}
-            >
-              <div className="text-xs font-semibold text-white">{viz.name}</div>
-              <div className="text-[10.5px] text-white/55">{viz.desc}</div>
+                className={`cursor-pointer rounded-[var(--radius)] border p-2.5 text-left transition ${
+                  active
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-soft)]'
+                    : 'border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary-hover)]'
+                }`}
+              >
+                <div className="text-xs font-medium text-[var(--foreground)]">
+                  {viz.name}
+                </div>
+                <div className="text-[10.5px] text-[var(--muted-foreground)]">
+                  {viz.desc}
+                </div>
             </button>
           );
         })}
@@ -152,9 +150,9 @@ export function AudioControls() {
       <button
         type="button"
         onClick={() => setProOpen((v) => !v)}
-        className="flex w-full items-center justify-between rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2 text-xs font-semibold text-white/80 transition hover:bg-white/[0.06] hover:text-white"
+        className="flex w-full cursor-pointer items-center justify-between rounded-[var(--radius)] border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-xs font-medium text-[var(--foreground)] transition hover:bg-[var(--secondary-hover)]"
       >
-        <span>Custom Speed, 10-Band EQ &amp; Pro Tweaks</span>
+        <span>Custom Speed, Pitch, 10-Band EQ &amp; Pro Tweaks</span>
         {proOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
       </button>
 
@@ -168,6 +166,16 @@ export function AudioControls() {
             step={0.01}
             value={audio.playbackRate}
             onChange={(playbackRate) => updateAudio({ playbackRate })}
+          />
+
+          <SliderField
+            label="Pitch Shift"
+            valueLabel={formatSemitones(audio.pitchSemitones)}
+            min={-12}
+            max={12}
+            step={0.5}
+            value={audio.pitchSemitones}
+            onChange={(pitchSemitones) => updateAudio({ pitchSemitones })}
           />
 
           <SettingRow
@@ -214,25 +222,24 @@ export function AudioControls() {
             }
           />
 
-          <div className="grid grid-cols-10 gap-0.5 rounded-xl border border-white/8 bg-white/[0.04] px-1.5 py-3">
+          <div className="grid grid-cols-10 gap-0.5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--card)] px-1.5 py-3">
             {EQ_BAND_LABELS.map((freq, idx) => {
               const val = audio.bands[idx] ?? 0;
               return (
                 <div key={freq} className="flex flex-col items-center gap-1.5">
-                  <span className="tabular-nums text-[9px] text-white/75">
+                  <span className="tabular-nums text-[9px] text-[var(--muted-foreground)]">
                     {val > 0 ? `+${val}` : val}
                   </span>
-                  <input
-                    type="range"
+                  <Slider
+                    vertical
+                    ariaLabel={`${freq} Hz`}
                     min={-12}
                     max={12}
                     step={0.5}
                     value={val}
-                    onChange={(e) => setEqBand(idx, Number(e.target.value))}
-                    className="h-20 w-3.5 cursor-pointer accent-violet-400"
-                    style={{ writingMode: 'vertical-lr', direction: 'rtl' }}
+                    onChange={(next) => setEqBand(idx, next)}
                   />
-                  <span className="text-[9px] font-semibold text-white/50">
+                  <span className="text-[9px] font-medium text-[var(--muted-foreground)]">
                     {freq}
                   </span>
                 </div>

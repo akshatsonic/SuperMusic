@@ -44,6 +44,7 @@ export function recordListeningDelta(
     title: cleanTitle,
     artist: cleanArtist,
     artworkUrl: track.artworkUrl || prevTrack?.artworkUrl || '',
+    videoId: track.videoId ?? prevTrack?.videoId ?? null,
     plays: (prevTrack?.plays ?? 0) + (incrementPlay ? 1 : 0),
     seconds: (prevTrack?.seconds ?? 0) + deltaSec,
     lastPlayedAt: now,
@@ -196,6 +197,45 @@ export function getTopArtists(stats: ListeningStats, limit = 6): ArtistStat[] {
   return Object.values(stats.artists)
     .sort((a, b) => b.seconds - a.seconds)
     .slice(0, limit);
+}
+
+export function getArtistArtworkMap(stats: ListeningStats): Map<string, string> {
+  const bestByArtist = new Map<string, { url: string; seconds: number }>();
+  for (const track of Object.values(stats.tracks)) {
+    if (!track.artworkUrl) continue;
+    const key = track.artist.trim().toLowerCase();
+    const prev = bestByArtist.get(key);
+    if (!prev || track.seconds > prev.seconds) {
+      bestByArtist.set(key, { url: track.artworkUrl, seconds: track.seconds });
+    }
+  }
+  const result = new Map<string, string>();
+  for (const [k, v] of bestByArtist.entries()) {
+    result.set(k, v.url);
+  }
+  return result;
+}
+
+export function getTrackVideoIdFallback(
+  stats: ListeningStats,
+  title: string,
+  artist: string
+): string | null {
+  const cleanTitle = title.trim().toLowerCase();
+  const cleanArtist = (artist.trim() || 'Unknown Artist').toLowerCase();
+  const direct = stats.tracks[`${cleanTitle}::${cleanArtist}`]?.videoId;
+  if (direct) return direct;
+  const list = Array.isArray(stats.history) ? stats.history : [];
+  for (const entry of list) {
+    if (
+      entry.videoId &&
+      entry.title.trim().toLowerCase() === cleanTitle &&
+      (entry.artist.trim() || 'Unknown Artist').toLowerCase() === cleanArtist
+    ) {
+      return entry.videoId;
+    }
+  }
+  return null;
 }
 
 export function formatListeningDuration(totalSeconds: number): string {

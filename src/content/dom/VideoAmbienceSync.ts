@@ -33,6 +33,7 @@ export class VideoAmbienceSync {
   private lastPersistAt = 0;
   private wasUsingVideo = false;
   private taintedForTrack = false;
+  private needsFreshBase = true;
   private unsubStore: (() => void) | null = null;
   private destroyed = false;
 
@@ -74,6 +75,7 @@ export class VideoAmbienceSync {
     this.lastCommitted = null;
     this.taintedForTrack = false;
     this.wasUsingVideo = false;
+    this.needsFreshBase = true;
   }
 
   private ensureCanvas(): CanvasRenderingContext2D | null {
@@ -156,10 +158,10 @@ export class VideoAmbienceSync {
 
     this.wasUsingVideo = true;
 
-    const base = this.smoothed ?? palette;
-    const nextSmoothed = this.smoothed
-      ? lerpExtractedPalette(base, rawFramePalette, 0.36)
-      : lerpExtractedPalette(base, rawFramePalette, 0.55);
+    const nextSmoothed = this.needsFreshBase
+      ? rawFramePalette
+      : lerpExtractedPalette(this.smoothed ?? palette, rawFramePalette, 0.36);
+    this.needsFreshBase = false;
     this.smoothed = nextSmoothed;
 
     if (

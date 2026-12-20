@@ -108,15 +108,15 @@ const SHADOW_CSS = /* css */ `
     outline: none;
   }
   .create-input:focus {
-    border-color: var(--sm-vibrant, #a855f7);
+    border-color: color-mix(in srgb, var(--sm-accent, #e2e8f0) 65%, transparent);
   }
   .save-btn {
     height: 34px;
     padding: 0 12px;
     border-radius: 8px;
     border: none;
-    background: var(--sm-ink-1, #fff);
-    color: #0f0f14;
+    background: var(--sm-pill-selected-bg, #ffffff);
+    color: var(--sm-pill-selected-ink, #09090b);
     font-size: 12px;
     font-weight: 700;
     cursor: pointer;

@@ -8,17 +8,19 @@ import {
   Sparkles,
   Timer,
 } from 'lucide-react';
+import { useI18n } from '../shared/i18n';
 import { detectHostOs } from '../shared/platform';
 import { sendRuntimeMessage, useSuperMusicStore } from '../shared/store';
 import { KeybindControls } from './KeybindControls';
 import { LanguageSelector } from './LanguageSelector';
 import { SupportLinksCard } from './SupportLinksCard';
 import { SettingRow, ToggleSwitch } from './UiPrimitives';
-import { useI18n } from '../shared/i18n';
+import { Button, Card, Input } from './ui';
 
 export function ToolsControls() {
   const { t } = useI18n();
-  const isWindows = detectHostOs() === 'windows';
+  const os = detectHostOs();
+  const hasDesktopPill = os === 'windows' || os === 'linux';
   const [nowMs, setNowMs] = useState(Date.now());
   const [discordAppId, setDiscordAppId] = useState('');
   const [discordSaved, setDiscordSaved] = useState(false);
@@ -61,14 +63,12 @@ export function ToolsControls() {
 
   return (
     <div className="space-y-3">
-      {/* Language Switcher */}
       <LanguageSelector />
 
-      {/* Top Mini-Bar & Windows Desktop Island + Discord RPC */}
-      <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.04] p-3">
+      <Card className="space-y-2 p-3">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
-            <Sparkles size={14} className="text-violet-400" />
+          <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--foreground)]">
+            <Sparkles size={14} className="text-[var(--muted-foreground)]" />
             <span>Top Mini-Bar &amp; Discord RPC</span>
           </div>
           <ToggleSwitch
@@ -77,101 +77,106 @@ export function ToolsControls() {
             onChange={(hyperIsland) => updatePolish({ hyperIsland })}
           />
         </div>
-        {isWindows ? (
+        {hasDesktopPill ? (
           <>
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="sm"
+              className="w-full"
               onClick={() => {
                 window.open('supermusic-island://show', '_self');
                 void sendRuntimeMessage({ type: 'SYNC_ISLAND_META', nowPlaying });
                 window.setTimeout(() => {
-                  void sendRuntimeMessage({ type: 'SYNC_ISLAND_META', nowPlaying });
+                  void sendRuntimeMessage({
+                    type: 'SYNC_ISLAND_META',
+                    nowPlaying,
+                  });
                 }, 1500);
               }}
-              className="flex w-full items-center justify-center gap-2 rounded-lg border border-violet-400/30 bg-violet-500/20 py-1.5 text-[11px] font-semibold text-violet-100 transition hover:bg-violet-500/30"
             >
               <Monitor size={13} />
-              Open Windows Desktop Pill
-            </button>
+              Open Desktop Pill ({os === 'linux' ? 'Linux' : 'Windows'})
+            </Button>
             <div className="flex gap-1.5 pt-0.5">
-              <input
+              <Input
                 type="text"
                 value={discordAppId}
                 onChange={(e) => {
                   setDiscordAppId(e.target.value.replace(/\D+/g, ''));
                   setDiscordSaved(false);
                 }}
-                placeholder="Discord App Client ID (Rich Presence)"
-                className="min-w-0 flex-1 rounded-lg border border-white/12 bg-black/30 px-2.5 py-1 text-[10.5px] text-white placeholder:text-white/35 focus:border-violet-400 focus:outline-none"
+                placeholder="Discord App Client ID"
+                className="flex-1"
               />
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="sm"
                 disabled={!discordAppId}
                 onClick={() => {
-                  window.open(`supermusic-island://discord/${discordAppId}`, '_self');
+                  window.open(
+                    `supermusic-island://discord/${discordAppId}`,
+                    '_self'
+                  );
                   setDiscordSaved(true);
                 }}
-                className="rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-[10.5px] font-semibold text-white transition hover:bg-white/20 disabled:opacity-40"
               >
-                {discordSaved ? 'Linked!' : 'Link RPC'}
-              </button>
+                {discordSaved ? 'Linked' : 'Link RPC'}
+              </Button>
             </div>
           </>
         ) : (
-          <p className="text-[10.5px] leading-relaxed text-white/55">
-            Top Mini-Bar floats across all browser tabs on macOS, Linux &amp; Windows. Standalone Desktop Pill + Discord RPC is currently Windows-only.
+          <p className="text-[11px] leading-relaxed text-[var(--muted-foreground)]">
+            Top Mini-Bar floats across all browser tabs. Standalone Desktop Pill
+            + Discord RPC is available on Windows &amp; Linux.
           </p>
         )}
-      </div>
+      </Card>
 
-      {/* Help & Guide Banner */}
-      <div className="space-y-2 rounded-2xl border border-violet-400/25 bg-violet-500/12 p-3">
-        <div className="flex items-center gap-1.5 text-xs font-bold text-white">
-          <BookOpen size={14} className="text-violet-300" />
+      <Card className="space-y-2 border-[var(--accent-border)] bg-[var(--accent-soft)] p-3">
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--foreground)]">
+          <BookOpen size={14} />
           <span>{t('newHereTitle')}</span>
         </div>
-        <p className="text-[11px] leading-relaxed text-white/70">
+        <p className="text-[11px] leading-relaxed text-[var(--muted-foreground)]">
           {t('newHereDesc')}
         </p>
         <div className="grid grid-cols-2 gap-1.5">
-          <button
-            type="button"
+          <Button
+            variant="default"
+            size="xs"
             onClick={() => void sendRuntimeMessage({ type: 'START_TOUR' })}
-            className="flex items-center justify-center gap-1.5 rounded-xl bg-violet-500 py-1.5 text-[11px] font-bold text-white shadow transition hover:brightness-110"
           >
             <Sparkles size={12} />
             {t('replayTour')}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="secondary"
+            size="xs"
             onClick={() =>
               void sendRuntimeMessage({ type: 'OPEN_WELCOME_PAGE' })
             }
-            className="flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.08] py-1.5 text-[11px] font-semibold text-white transition hover:bg-white/15"
           >
             <ExternalLink size={12} />
             {t('fullGuide')}
-          </button>
+          </Button>
         </div>
-      </div>
+      </Card>
 
-      {/* Collab, Issue Reporting & Rate Us */}
       <SupportLinksCard />
 
-      {/* Customizable Keybinds */}
       <KeybindControls compact />
 
-      <div className="space-y-2 rounded-xl border border-white/8 bg-white/[0.04] p-3">
+      <Card className="space-y-2 p-3">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
-            <Timer size={14} className="text-violet-400" />
+          <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--foreground)]">
+            <Timer size={14} className="text-[var(--muted-foreground)]" />
             <span>Sleep Timer</span>
           </div>
           {utilities.sleepTimer.active && (
             <button
               type="button"
               onClick={() => setSleepTimer({ active: false, endsAt: null })}
-              className="text-[11px] font-semibold text-rose-300 hover:text-rose-200"
+              className="cursor-pointer text-[11px] font-medium text-[var(--destructive-fg)] hover:opacity-80"
             >
               Cancel
             </button>
@@ -184,7 +189,7 @@ export function ToolsControls() {
               key={m}
               type="button"
               onClick={() => startMinutes(m)}
-              className="rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-1 text-[11px] font-semibold text-white/85 hover:bg-white/15"
+              className="cursor-pointer rounded-md border border-[var(--border)] bg-[var(--secondary)] px-2.5 py-1 text-[11px] font-medium text-[var(--foreground)] transition hover:bg-[var(--secondary-hover)]"
             >
               {m}m
             </button>
@@ -198,11 +203,11 @@ export function ToolsControls() {
                 endsAt: null,
               })
             }
-            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+            className={`cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-medium transition ${
               utilities.sleepTimer.active &&
               utilities.sleepTimer.mode === 'end-of-track'
-                ? 'bg-violet-500 text-white'
-                : 'border border-white/10 bg-white/[0.06] text-white/85 hover:bg-white/15'
+                ? 'border-transparent bg-[var(--primary)] text-[var(--primary-foreground)]'
+                : 'border-[var(--border)] bg-[var(--secondary)] text-[var(--foreground)] hover:bg-[var(--secondary-hover)]'
             }`}
           >
             After This Song
@@ -210,8 +215,8 @@ export function ToolsControls() {
         </div>
 
         <div className="flex items-center justify-between pt-1">
-          <span className="text-[11px] text-white/55">
-            Slowly fade volume down before pausing
+          <span className="text-[11px] text-[var(--muted-foreground)]">
+            Fade volume down before pausing
           </span>
           <ToggleSwitch
             label="Fade out on sleep timer"
@@ -221,11 +226,11 @@ export function ToolsControls() {
         </div>
 
         {remainingLabel && (
-          <div className="rounded-lg bg-violet-500/15 px-2.5 py-1.5 text-[11px] font-medium text-violet-200">
+          <div className="rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--foreground)]">
             {remainingLabel}
           </div>
         )}
-      </div>
+      </Card>
 
       <SettingRow
         title="Song Change Notifications"
@@ -242,42 +247,45 @@ export function ToolsControls() {
       />
 
       <div className="space-y-2 pt-1">
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
+          className="w-full"
           onClick={() => {
             const q = `${nowPlaying.title} ${nowPlaying.artist}`.trim();
             if (q) void sendRuntimeMessage({ type: 'SEARCH_LYRICS', query: q });
           }}
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.06] py-2 text-xs font-semibold text-white transition hover:bg-white/12"
         >
           <Search size={14} />
           Look Up Lyrics on Google
-        </button>
+        </Button>
 
         {nowPlaying.videoId && (
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
+            className="w-full"
             onClick={() =>
               void sendRuntimeMessage({
                 type: 'OPEN_IN_YOUTUBE',
                 videoId: nowPlaying.videoId!,
               })
             }
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.06] py-2 text-xs font-semibold text-white transition hover:bg-white/12"
           >
             <ExternalLink size={14} />
             Watch on Regular YouTube
-          </button>
+          </Button>
         )}
 
-        <button
-          type="button"
+        <Button
+          variant="destructive"
+          size="sm"
+          className="w-full"
           onClick={() => resetSettings()}
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-rose-500/25 bg-rose-500/10 py-2 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20"
         >
           <RotateCcw size={14} />
           Reset Everything to Defaults
-        </button>
+        </Button>
       </div>
     </div>
   );

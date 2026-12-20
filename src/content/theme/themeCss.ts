@@ -27,33 +27,72 @@ export function buildPaletteVarsCss(
   palette: ExtractedPalette
 ): string {
   const { theme } = settings;
-  if (theme.active === 'off') return '';
+  if (theme.active === 'off') {
+    return /* css */ `
+      :root {
+        --sm-dominant: #e2e8f0;
+        --sm-vibrant: #e2e8f0;
+        --sm-accent: #e2e8f0;
+        --sm-accent-ink: #09090d;
+        --sm-accent-soft: rgb(226 232 240 / 0.16);
+        --sm-accent-border: rgb(226 232 240 / 0.36);
+        --sm-accent-glow: rgb(226 232 240 / 0.24);
+        --sm-ink-1: #f8fafc;
+        --sm-ink-2: rgb(241 245 249 / 0.78);
+        --sm-ink-3: rgb(226 232 240 / 0.58);
+        --sm-ink-inverse: #09090d;
+        --sm-icon-1: #f8fafc;
+        --sm-icon-2: rgb(248 250 252 / 0.84);
+        --sm-pill-bg: rgb(255 255 255 / 0.1);
+        --sm-pill-hover: rgb(255 255 255 / 0.2);
+        --sm-pill-selected-bg: #ffffff;
+        --sm-pill-selected-ink: #09090d;
+        --sm-hover-bg: rgb(255 255 255 / 0.08);
+        --sm-border-subtle: rgb(255 255 255 / 0.12);
+        --sm-divider: rgb(255 255 255 / 0.1);
+        --sm-surface-1: #18181b;
+        --sm-surface-2: #242429;
+      }
+    `;
+  }
   const isLight = resolveIsLight(settings);
 
   const vib = Math.max(0.2, Math.min(1.6, theme.vibrancy));
   const bri = Math.max(0.6, Math.min(1.4, theme.brightness));
   const blurPx = Math.max(0, Math.min(18, theme.glassBlur));
+  const isMono = palette.vibrant.c < 0.03;
 
-  const domC = Math.min(0.26, palette.dominant.c * vib);
-  const vibC = Math.min(0.3, palette.vibrant.c * vib);
-  const accC = Math.min(0.28, palette.accent.c * vib);
-  const glow1C = Math.min(0.28, palette.glow1.c * vib);
-  const glow2C = Math.min(0.26, palette.glow2.c * vib);
+  const domC = isMono ? 0.012 : Math.min(0.26, palette.dominant.c * vib);
+  const accC = isMono ? 0.015 : Math.min(0.28, palette.vibrant.c * vib);
+  const glow1C = isMono ? 0.015 : Math.min(0.28, palette.glow1.c * vib);
+  const glow2C = isMono ? 0.014 : Math.min(0.26, palette.glow2.c * vib);
+  const hue = palette.vibrant.h;
 
   const domCss = oklchToCss(
     Math.min(0.75, palette.dominant.l * bri),
     domC,
     palette.dominant.h
   );
-  const vibCss = oklchToCss(
-    Math.min(0.84, palette.vibrant.l * bri),
-    vibC,
-    palette.vibrant.h
+  // Single canonical accent token for the entire UI (YTM chrome, overlays, Stage, Cinema, Stats, Settings)
+  const accCss = oklchToCss(isLight ? 0.5 : 0.74, accC, hue);
+  const accInk = isLight ? '#ffffff' : '#09090d';
+  const accSoft = oklchToCss(
+    isLight ? 0.86 : 0.34,
+    accC * 0.68,
+    hue,
+    isLight ? 0.36 : 0.28
   );
-  const accCss = oklchToCss(
-    Math.min(0.86, palette.accent.l * bri),
+  const accBorder = oklchToCss(
+    isLight ? 0.56 : 0.76,
+    accC * 0.82,
+    hue,
+    isLight ? 0.36 : 0.42
+  );
+  const accGlow = oklchToCss(
+    isLight ? 0.6 : 0.66,
     accC,
-    palette.accent.h
+    hue,
+    isLight ? 0.22 : 0.32
   );
   const glow1Css = oklchToCss(0.56, glow1C, palette.glow1.h, 0.5);
   const glow2Css = oklchToCss(0.54, glow2C, palette.glow2.h, 0.42);
@@ -69,12 +108,7 @@ export function buildPaletteVarsCss(
     palette.dominant.h,
     0.22
   );
-  const queueSelectedBg = oklchToCss(
-    isLight ? 0.86 : 0.34,
-    vibC * 0.42,
-    palette.vibrant.h,
-    0.3
-  );
+  const queueSelectedBg = accSoft;
 
   const polarityTokens = isLight
     ? /* css */ `
@@ -93,7 +127,7 @@ export function buildPaletteVarsCss(
       --sm-divider: rgb(15 23 42 / 0.1);
       --sm-progress-track: rgb(15 23 42 / 0.12);
       --sm-progress-buf: rgb(15 23 42 / 0.22);
-      --sm-progress-active: ${oklchToCss(0.52, palette.vibrant.c < 0.03 ? 0.01 : Math.max(0.12, vibC), palette.vibrant.h)};
+      --sm-progress-active: ${accCss};
     `
     : /* css */ `
       --sm-ink-1: #f8fafc;
@@ -111,7 +145,7 @@ export function buildPaletteVarsCss(
       --sm-divider: rgb(255 255 255 / 0.1);
       --sm-progress-track: rgb(255 255 255 / 0.12);
       --sm-progress-buf: rgb(255 255 255 / 0.24);
-      --sm-progress-active: ${vibCss};
+      --sm-progress-active: ${accCss};
     `;
 
   let surfaceVars = '';
@@ -168,8 +202,12 @@ export function buildPaletteVarsCss(
       ${surfaceVars}
       ${polarityTokens}
       --sm-dominant: ${domCss};
-      --sm-vibrant: ${vibCss};
       --sm-accent: ${accCss};
+      --sm-vibrant: ${accCss};
+      --sm-accent-ink: ${accInk};
+      --sm-accent-soft: ${accSoft};
+      --sm-accent-border: ${accBorder};
+      --sm-accent-glow: ${accGlow};
       --sm-glow-1: ${glow1Css};
       --sm-glow-2: ${glow2Css};
       --sm-player-glow-1: ${playerGlow1};
@@ -210,9 +248,11 @@ export function buildStructuralThemeCss(
     ? ''
     : /* css */ `
     :root {
-      --sm-transition: background 420ms cubic-bezier(0.22, 1, 0.36, 1),
-                       background-color 420ms cubic-bezier(0.22, 1, 0.36, 1),
-                       border-color 300ms ease;
+      --sm-transition: background 320ms cubic-bezier(0.22, 1, 0.36, 1),
+                       background-color 320ms cubic-bezier(0.22, 1, 0.36, 1),
+                       border-color 320ms cubic-bezier(0.22, 1, 0.36, 1),
+                       color 320ms cubic-bezier(0.22, 1, 0.36, 1),
+                       box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1);
 
       --yt-spec-base-background: ${hasAnimatedBackdrop ? 'transparent' : 'var(--sm-bg-body)'} !important;
       --ytmusic-color-black4: ${hasAnimatedBackdrop ? 'transparent' : 'var(--sm-bg-body)'} !important;
@@ -547,15 +587,7 @@ export function buildStructuralThemeCss(
     .ytSpecButtonShapeNextFilled .ytSpecButtonShapeNextIcon,
     .ytSpecButtonShapeNextFilled .ytSpecIconShapeHost,
     .ytSpecButtonShapeNextFilled svg,
-    .ytSpecButtonShapeNextFilled path,
-    button[aria-label="Play"]:not([role="button"][class*="Scrim"]),
-    button[aria-label="Play"]:not([role="button"][class*="Scrim"]) *,
-    button[aria-label="Play"]:not([role="button"][class*="Scrim"]) svg,
-    button[aria-label="Play"]:not([role="button"][class*="Scrim"]) path,
-    ytmusic-play-button-renderer,
-    ytmusic-play-button-renderer yt-icon,
-    ytmusic-play-button-renderer svg,
-    ytmusic-play-button-renderer path {
+    .ytSpecButtonShapeNextFilled path {
       color: var(--sm-pill-selected-ink) !important;
       fill: var(--sm-pill-selected-ink) !important;
       --iron-icon-fill-color: var(--sm-pill-selected-ink) !important;
@@ -563,10 +595,30 @@ export function buildStructuralThemeCss(
     }
 
     /* Thumbnail hover overlays always sit on dark scrims -> keep play icon crisp white */
+    ytmusic-item-thumbnail-overlay-renderer ytmusic-play-button-renderer,
+    ytmusic-item-thumbnail-overlay-renderer ytmusic-play-button-renderer *,
+    ytmusic-item-thumbnail-overlay-renderer ytmusic-play-button-renderer svg,
+    ytmusic-item-thumbnail-overlay-renderer ytmusic-play-button-renderer path,
     ytmusic-thumbnail-overlay-renderer ytmusic-play-button-renderer,
-    ytmusic-thumbnail-overlay-renderer ytmusic-play-button-renderer yt-icon,
+    ytmusic-thumbnail-overlay-renderer ytmusic-play-button-renderer *,
     ytmusic-thumbnail-overlay-renderer ytmusic-play-button-renderer svg,
     ytmusic-thumbnail-overlay-renderer ytmusic-play-button-renderer path,
+    ytmusic-two-row-item-renderer ytmusic-play-button-renderer,
+    ytmusic-two-row-item-renderer ytmusic-play-button-renderer *,
+    ytmusic-two-row-item-renderer ytmusic-play-button-renderer svg,
+    ytmusic-two-row-item-renderer ytmusic-play-button-renderer path,
+    ytmusic-responsive-list-item-renderer ytmusic-play-button-renderer,
+    ytmusic-responsive-list-item-renderer ytmusic-play-button-renderer *,
+    ytmusic-responsive-list-item-renderer ytmusic-play-button-renderer svg,
+    ytmusic-responsive-list-item-renderer ytmusic-play-button-renderer path,
+    ytmusic-player-queue-item ytmusic-play-button-renderer,
+    ytmusic-player-queue-item ytmusic-play-button-renderer *,
+    ytmusic-player-queue-item ytmusic-play-button-renderer svg,
+    ytmusic-player-queue-item ytmusic-play-button-renderer path,
+    yt-thumbnail-view-model ytmusic-play-button-renderer,
+    yt-thumbnail-view-model ytmusic-play-button-renderer *,
+    yt-thumbnail-view-model ytmusic-play-button-renderer svg,
+    yt-thumbnail-view-model ytmusic-play-button-renderer path,
     thumbnail-hover-overlay-view-model,
     thumbnail-hover-overlay-view-model *,
     thumbnail-hover-overlay-view-model svg,
@@ -627,21 +679,20 @@ export function buildStructuralThemeCss(
       border-radius: 18px !important;
       overflow: hidden !important;
       clip-path: inset(0 round 18px) !important;
-      transform: scale(var(--sm-page-art-scale, 1));
-      will-change: transform;
+      ${theme.beatReactive ? 'scale: var(--sm-page-art-scale, 1);' : ''}
       box-shadow:
         0 20px 52px rgb(0 0 0 / 0.42),
         0 0 var(--sm-page-art-glow-spread, 56px) var(--sm-player-glow-1, var(--sm-glow-1)),
         0 0 calc(var(--sm-page-art-glow-spread, 56px) * 1.55) var(--sm-player-glow-2, var(--sm-glow-2)) !important;
       transition:
         border-radius 300ms ease,
-        box-shadow 520ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+        box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1) !important;
     }
 
     ytmusic-player[player-ui-state="FULLSCREEN"] {
       border-radius: 0 !important;
       clip-path: none !important;
-      transform: none !important;
+      scale: 1 !important;
     }
 
     #song-image,
@@ -650,6 +701,12 @@ export function buildStructuralThemeCss(
     #song-video .html5-video-player {
       border-radius: 18px !important;
       overflow: hidden !important;
+    }
+
+    #song-image img {
+      object-fit: contain !important;
+      max-width: 100% !important;
+      max-height: 100% !important;
     }
 
     /* Progress & volume sliders */
@@ -802,6 +859,7 @@ export function buildStructuralThemeCss(
   const declutterCss = /* css */ `
     ${polish.hideCast ? 'ytmusic-cast-button { display: none !important; }' : ''}
     ${polish.hideDislike ? '#button-shape-dislike { display: none !important; }' : ''}
+    ${polish.hideLike ? '#button-shape-like { display: none !important; }' : ''}
     ${
       polish.adBlocker
         ? `
@@ -939,7 +997,7 @@ export function buildStructuralThemeCss(
       height: 100% !important;
       left: 0 !important;
       top: 0 !important;
-      object-fit: cover !important;
+      object-fit: contain !important;
       object-position: center center !important;
       border-radius: 24px !important;
       clip-path: inset(0 round 24px) !important;
@@ -1043,7 +1101,11 @@ export function buildStructuralThemeCss(
     tp-yt-paper-item,
     ytmusic-player-bar,
     ytmusic-nav-bar,
+    #mini-guide,
+    #mini-guide *,
+    ytmusic-guide-renderer,
     ytmusic-guide-entry-renderer,
+    ytmusic-guide-entry-renderer *,
     ytmusic-chip-cloud-chip-renderer,
     ytmusic-search-box,
     input.ytmusic-search-box,

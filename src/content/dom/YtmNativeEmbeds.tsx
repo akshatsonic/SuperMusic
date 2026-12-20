@@ -18,7 +18,11 @@ import { getShortcutHint } from '../../shared/keybinds';
 import { supportsDocumentPip } from '../../shared/platform';
 import { safeCall } from '../../shared/safeRun';
 import { useSuperMusicStore } from '../../shared/store';
-import { YTM_SELECTORS, isGuideCollapsed } from './ytmSelectors';
+import {
+  YTM_SELECTORS,
+  getVisibleGuideFirstSectionItems,
+  isGuideCollapsed,
+} from './ytmSelectors';
 
 const NAV_EMBED_ID = 'sm-nav-embed';
 const PLAYERBAR_EMBED_ID = 'sm-playerbar-embed';
@@ -27,10 +31,23 @@ const GUIDE_STATS_EMBED_ID = 'sm-guide-stats-embed';
 const EMBED_CSS = /* css */ `
   :host {
     all: initial;
+    visibility: inherit;
     display: inline-flex;
     align-items: center;
     font-family: ${UI_FONT_FAMILY} !important;
     -webkit-font-smoothing: antialiased;
+  }
+  :host([data-sm-guide-host]) {
+    visibility: inherit;
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+  }
+  .sm-guide-mount {
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
   }
   *,
   *::before,
@@ -67,43 +84,13 @@ const EMBED_CSS = /* css */ `
     background: var(--sm-pill-bg, rgb(255 255 255 / 0.12));
   }
   .sm-native-icon-btn--active {
-    color: var(--sm-vibrant, #c084fc);
+    color: var(--sm-accent, #f8fafc);
     background: var(--sm-pill-bg, rgb(255 255 255 / 0.12));
     border-color: var(--sm-border-subtle, rgb(255 255 255 / 0.18));
   }
-  .sm-native-pill {
-    height: 32px;
-    padding: 0 12px;
-    border-radius: 999px;
-    border: 1px solid var(--sm-border-subtle, rgb(255 255 255 / 0.16));
-    background: var(--sm-pill-bg, rgb(255 255 255 / 0.1));
-    color: var(--sm-ink-1, #f8fafc);
-    font-family: inherit;
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.01em;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    cursor: pointer;
-    transition: background 150ms ease, border-color 150ms ease, transform 150ms ease;
-  }
-  .sm-native-pill:hover {
-    background: var(--sm-pill-hover, rgb(255 255 255 / 0.18));
-  }
-  .sm-native-pill--open {
-    border-color: var(--sm-vibrant, #a855f7);
-    background: rgb(168 85 247 / 0.22);
-  }
-  .sm-native-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 999px;
-    background: var(--sm-vibrant, #a855f7);
-    box-shadow: 0 0 8px var(--sm-vibrant, #a855f7);
-  }
   .sm-guide-item {
     width: 100%;
+    max-width: 100%;
     height: 44px;
     padding: 0 16px;
     border: none;
@@ -117,6 +104,8 @@ const EMBED_CSS = /* css */ `
     gap: 20px;
     cursor: pointer;
     text-align: left;
+    overflow: hidden;
+    white-space: nowrap;
     transition: background 140ms ease, color 140ms ease;
   }
   .sm-guide-item:hover {
@@ -128,49 +117,86 @@ const EMBED_CSS = /* css */ `
   }
   .sm-guide-item--mini {
     flex-direction: column;
+    align-items: center;
     justify-content: center;
     gap: 4px;
-    height: 58px;
-    padding: 6px 4px;
+    width: 100%;
+    height: 60px;
+    padding: 6px 2px;
     font-size: 10px;
+    line-height: 1.2;
+    text-align: center;
   }
 `;
 
 function GuideStatsButton({ mini }: { mini: boolean }) {
-  const drawerOpen = useSuperMusicStore((s) => s.drawerOpen);
-  const drawerTab = useSuperMusicStore((s) => s.drawerTab);
-  const setDrawerOpen = useSuperMusicStore((s) => s.setDrawerOpen);
-  const setDrawerTab = useSuperMusicStore((s) => s.setDrawerTab);
-  const active = drawerOpen && drawerTab === 'stats';
+  const statsPageOpen = useSuperMusicStore((s) => s.statsPageOpen);
+  const settingsPageOpen = useSuperMusicStore((s) => s.settingsPageOpen);
+  const setStatsPageOpen = useSuperMusicStore((s) => s.setStatsPageOpen);
+  const setSettingsPageOpen = useSuperMusicStore((s) => s.setSettingsPageOpen);
+  const updatePolish = useSuperMusicStore((s) => s.updatePolish);
+
+  const exitPlayerOverlay = () => {
+    const state = useSuperMusicStore.getState();
+    if (state.settings.polish.cinemaMode) {
+      updatePolish({ cinemaMode: false });
+    }
+    if (state.playerUiState === 'PLAYER_PAGE_OPEN') {
+      document
+        .querySelector<HTMLElement>(YTM_SELECTORS.togglePlayerPageButton)
+        ?.click();
+    }
+  };
 
   return (
-    <button
-      type="button"
-      className={`sm-guide-item ${active ? 'sm-guide-item--active' : ''} ${
-        mini ? 'sm-guide-item--mini' : ''
-      }`}
-      title="Open SuperMusic Listening Stats & History"
-      onClick={() => {
-        if (active) {
-          setDrawerOpen(false);
-        } else {
-          setDrawerTab('stats');
-          setDrawerOpen(true);
-        }
-      }}
-    >
-      <BarChart3 size={20} strokeWidth={2} style={{ flexShrink: 0 }} />
-      <span>Stats</span>
-    </button>
+    <>
+      <button
+        type="button"
+        className={`sm-guide-item ${statsPageOpen ? 'sm-guide-item--active' : ''} ${
+          mini ? 'sm-guide-item--mini' : ''
+        }`}
+        aria-pressed={statsPageOpen}
+        title="Open SuperMusic Listening Stats & History"
+        onClick={() => {
+          if (statsPageOpen) {
+            setStatsPageOpen(false);
+          } else {
+            exitPlayerOverlay();
+            setStatsPageOpen(true);
+          }
+        }}
+      >
+        <BarChart3 size={20} strokeWidth={2} style={{ flexShrink: 0 }} />
+        <span>Stats</span>
+      </button>
+
+      <button
+        type="button"
+        className={`sm-guide-item ${settingsPageOpen ? 'sm-guide-item--active' : ''} ${
+          mini ? 'sm-guide-item--mini' : ''
+        }`}
+        aria-pressed={settingsPageOpen}
+        title="Open SuperMusic Settings"
+        onClick={() => {
+          if (settingsPageOpen) {
+            setSettingsPageOpen(false);
+          } else {
+            exitPlayerOverlay();
+            setSettingsPageOpen(true);
+          }
+        }}
+      >
+        <SuperMusicLogo size={20} />
+        <span>{mini ? 'SM' : 'SuperMusic'}</span>
+      </button>
+    </>
   );
 }
 
 function NavBarControls() {
-  const drawerOpen = useSuperMusicStore((s) => s.drawerOpen);
   const commandPaletteOpen = useSuperMusicStore((s) => s.commandPaletteOpen);
   const tourOpen = useSuperMusicStore((s) => s.tourOpen);
   const keybinds = useSuperMusicStore((s) => s.settings.utilities.keybinds);
-  const setDrawerOpen = useSuperMusicStore((s) => s.setDrawerOpen);
   const setCommandPaletteOpen = useSuperMusicStore(
     (s) => s.setCommandPaletteOpen
   );
@@ -200,17 +226,6 @@ function NavBarControls() {
         onClick={() => setCommandPaletteOpen(!commandPaletteOpen)}
       >
         <Command size={16} />
-      </button>
-
-      <button
-        type="button"
-        className={`sm-native-pill ${drawerOpen ? 'sm-native-pill--open' : ''}`}
-        title={`Open SuperMusic Menu${getShortcutHint(keybinds, 'toggleDrawer')}`}
-        onClick={() => setDrawerOpen(!drawerOpen)}
-      >
-        <span className="sm-native-dot" />
-        <SuperMusicLogo size={16} />
-        <span>SuperMusic</span>
       </button>
     </div>
   );
@@ -314,6 +329,8 @@ export class YtmNativeEmbeds {
   private guideHost: HTMLElement | null = null;
   private lastGuideMini: boolean | null = null;
   private pollId: number | null = null;
+  private guideObserver: MutationObserver | null = null;
+  private guideRafId: number | null = null;
   private onNav: (() => void) | null = null;
   private destroyed = false;
 
@@ -332,17 +349,47 @@ export class YtmNativeEmbeds {
     window.addEventListener('yt-navigate-finish', this.onNav);
     window.addEventListener('popstate', this.onNav);
 
+    const scheduleGuideSync = () => {
+      if (this.destroyed || this.guideRafId !== null) return;
+      this.guideRafId = window.requestAnimationFrame(() => {
+        this.guideRafId = null;
+        if (!this.destroyed) {
+          safeCall('NativeEmbeds', 'guideStats', () =>
+            this.ensureGuideStatsEmbed()
+          );
+        }
+      });
+    };
+
+    const appLayout = document.querySelector<HTMLElement>(
+      YTM_SELECTORS.appLayout
+    );
+    if (appLayout) {
+      this.guideObserver = new MutationObserver(scheduleGuideSync);
+      this.guideObserver.observe(appLayout, {
+        attributes: true,
+        attributeFilter: [
+          'is-guide-collapsed',
+          'mini-guide-visible',
+          'guide-persistent-and-visible',
+        ],
+      });
+    }
+
     this.pollId = window.setInterval(() => {
+      if (document.hidden) return;
       const miniNow = this.isMiniGuide();
+      const visibleItems = getVisibleGuideFirstSectionItems();
       if (
         !this.navHost?.isConnected ||
         !this.barHost?.isConnected ||
         !this.guideHost?.isConnected ||
+        (visibleItems && !visibleItems.contains(this.guideHost)) ||
         miniNow !== this.lastGuideMini
       ) {
         this.mountAll();
       }
-    }, 1500);
+    }, 2500);
   }
 
   destroy(): void {
@@ -351,6 +398,14 @@ export class YtmNativeEmbeds {
       window.removeEventListener('yt-navigate-finish', this.onNav);
       window.removeEventListener('popstate', this.onNav);
       this.onNav = null;
+    }
+    if (this.guideObserver) {
+      this.guideObserver.disconnect();
+      this.guideObserver = null;
+    }
+    if (this.guideRafId !== null) {
+      window.cancelAnimationFrame(this.guideRafId);
+      this.guideRafId = null;
     }
     if (this.pollId !== null) {
       window.clearInterval(this.pollId);
@@ -379,13 +434,19 @@ export class YtmNativeEmbeds {
   }
 
   private ensureGuideStatsEmbed(): void {
-    const items = document.querySelector<HTMLElement>(
-      YTM_SELECTORS.guideFirstSectionItems
-    );
-    if (!items) return;
+    const items = getVisibleGuideFirstSectionItems();
+    if (!items) {
+      if (this.guideHost) {
+        this.guideHost.style.display = 'none';
+      }
+      return;
+    }
 
-    const mini = this.isMiniGuide();
+    const rect = items.getBoundingClientRect();
+    const mini = this.isMiniGuide() || (rect.width > 0 && rect.width < 140);
     if (this.guideHost?.isConnected && items.contains(this.guideHost)) {
+      this.guideHost.style.display = 'block';
+      this.guideHost.style.padding = mini ? '0 4px' : '0 8px';
       if (this.lastGuideMini !== mini) {
         this.lastGuideMini = mini;
         this.guideRoot?.render(<GuideStatsButton mini={mini} />);
@@ -398,10 +459,12 @@ export class YtmNativeEmbeds {
 
     const host = document.createElement('div');
     host.id = GUIDE_STATS_EMBED_ID;
+    host.setAttribute('data-sm-guide-host', 'true');
     host.style.display = 'block';
     host.style.boxSizing = 'border-box';
     host.style.width = '100%';
     host.style.maxWidth = '100%';
+    host.style.overflow = 'hidden';
     host.style.padding = mini ? '0 4px' : '0 8px';
 
     const shadow = host.attachShadow({ mode: 'open' });
@@ -409,6 +472,7 @@ export class YtmNativeEmbeds {
     const style = document.createElement('style');
     style.textContent = `${fontCss}\n${EMBED_CSS}`;
     const mount = document.createElement('div');
+    mount.className = 'sm-guide-mount';
     shadow.append(style, mount);
 
     items.appendChild(host);

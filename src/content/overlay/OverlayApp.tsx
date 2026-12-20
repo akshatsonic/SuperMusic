@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   ArrowUpCircle,
-  BarChart3,
   BookOpen,
   Bug,
   Command,
@@ -27,7 +26,7 @@ import { LanguageSelector } from '../../components/LanguageSelector';
 import { ReviewPromptBanner } from '../../components/ReviewPromptBanner';
 import { SuperMusicLogo } from '../../components/SuperMusicLogo';
 import { SupportLinksCard } from '../../components/SupportLinksCard';
-import { oklchToCss } from '../../lib/color/oklch';
+import { formatSemitones } from '../../lib/audio/pitchShifter';
 import { useUpdateInfo } from '../../lib/update/useUpdateInfo';
 import {
   EQ_BAND_LABELS,
@@ -60,7 +59,6 @@ import { MaximizedStage } from '../stage/MaximizedStage';
 import { ShareCardModal } from '../stage/ShareCardModal';
 import { useAudioEngine } from './AudioEngineContext';
 import { CommandPalette } from './CommandPalette';
-import { InPageStatsTab } from './InPageStatsTab';
 import { OnboardingTour } from './OnboardingTour';
 
 type DrawerTab = 'theme' | 'audio' | 'polish' | 'stats' | 'tools';
@@ -143,7 +141,6 @@ export function OverlayApp() {
 
   const hydrated = useSuperMusicStore((s) => s.hydrated);
   const settings = useSuperMusicStore((s) => s.settings);
-  const palette = useSuperMusicStore((s) => s.palette);
   const nowPlaying = useSuperMusicStore((s) => s.nowPlaying);
   const open = useSuperMusicStore((s) => s.drawerOpen);
   const normalizerGainDb = useSuperMusicStore((s) => s.normalizerGainDb);
@@ -231,6 +228,14 @@ export function OverlayApp() {
           setOpen(false);
           return;
         }
+        if (s.settingsPageOpen) {
+          s.setSettingsPageOpen(false);
+          return;
+        }
+        if (s.statsPageOpen) {
+          s.setStatsPageOpen(false);
+          return;
+        }
         if (s.settings.polish.cinemaMode) {
           updatePolish({ cinemaMode: false });
         }
@@ -256,12 +261,26 @@ export function OverlayApp() {
             `${!s.commandPaletteOpen ? 'Quick Search' : 'Search Closed'} (${keyHint})`
           );
           break;
-        case 'toggleDrawer':
-          setOpen(!s.drawerOpen);
+        case 'toggleDrawer': {
+          const next = !s.settingsPageOpen;
+          if (next) {
+            if (s.settings.polish.cinemaMode) {
+              updatePolish({ cinemaMode: false });
+            }
+            if (s.playerUiState === 'PLAYER_PAGE_OPEN') {
+              document
+                .querySelector<HTMLElement>(
+                  'ytmusic-player-bar .toggle-player-page-button'
+                )
+                ?.click();
+            }
+          }
+          s.setSettingsPageOpen(next);
           showFeedback(
-            `${!s.drawerOpen ? 'Menu Opened' : 'Menu Closed'} (${keyHint})`
+            `${next ? 'SuperMusic Opened' : 'SuperMusic Closed'} (${keyHint})`
           );
           break;
+        }
         case 'toggleStage':
           setStageOpen(!s.stageOpen);
           showFeedback(
@@ -358,11 +377,6 @@ export function OverlayApp() {
     return () => window.clearInterval(id);
   }, [settings.utilities.sleepTimer.active]);
 
-  const accentCss = useMemo(
-    () => oklchToCss(0.68, Math.max(0.12, palette.vibrant.c), palette.vibrant.h),
-    [palette.vibrant]
-  );
-
   const timerLabel = useMemo(() => {
     const t = settings.utilities.sleepTimer;
     if (!t.active) return null;
@@ -383,7 +397,7 @@ export function OverlayApp() {
   };
 
   return (
-    <div style={{ '--sm-accent': accentCss } as React.CSSProperties}>
+    <div>
       {!stageOpen && (
         <div
           className={`sm-root ${
@@ -475,7 +489,6 @@ export function OverlayApp() {
                     ['theme', t('tabLook'), Palette],
                     ['audio', t('tabSound'), Activity],
                     ['polish', t('tabFeatures'), Wand2],
-                    ['stats', t('tabStats'), BarChart3],
                     ['tools', t('tabTools'), Wrench],
                   ] as const
                 ).map(([id, label, Icon]) => (
@@ -725,6 +738,29 @@ export function OverlayApp() {
                         onChange={(e) =>
                           updateAudio({ playbackRate: Number(e.target.value) })
                         }
+                      />
+                    </div>
+
+                    <div className="sm-slider-group">
+                      <div className="sm-slider-header">
+                        <span>Pitch Shift</span>
+                        <span className="sm-slider-val">
+                          {formatSemitones(settings.audio.pitchSemitones)}
+                        </span>
+                      </div>
+                      <input
+                        className="sm-range"
+                        type="range"
+                        min={-12}
+                        max={12}
+                        step={0.5}
+                        value={settings.audio.pitchSemitones}
+                        onChange={(e) => {
+                          audioEngine?.wake();
+                          updateAudio({
+                            pitchSemitones: Number(e.target.value),
+                          });
+                        }}
                       />
                     </div>
 
@@ -1210,10 +1246,22 @@ export function OverlayApp() {
                         }
                       />
                     </div>
+
+                    <div className="sm-row">
+                      <div className="sm-row-text">
+                        <span className="sm-row-title">Hide Like Button</span>
+                        <span className="sm-row-sub">
+                          Cleaner player bar controls
+                        </span>
+                      </div>
+                      <Toggle
+                        label="Hide Like Button"
+                        checked={settings.polish.hideLike}
+                        onChange={(hideLike) => updatePolish({ hideLike })}
+                      />
+                    </div>
                   </>
                 )}
-
-                {tab === 'stats' && <InPageStatsTab />}
 
                 {tab === 'tools' && (
                   <>
@@ -1564,8 +1612,11 @@ export function OverlayApp() {
               <button
                 type="button"
                 className="sm-pill-btn"
-                title={`Open SuperMusic Menu${getShortcutHint(settings.utilities.keybinds, 'toggleDrawer')}`}
-                onClick={() => setOpen(!open)}
+                title={`Open SuperMusic Settings${getShortcutHint(settings.utilities.keybinds, 'toggleDrawer')}`}
+                onClick={() => {
+                  const s = useSuperMusicStore.getState();
+                  s.setSettingsPageOpen(!s.settingsPageOpen);
+                }}
               >
                 <span className="sm-pill-dot" />
                 <SuperMusicLogo size={16} />

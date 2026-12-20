@@ -91,11 +91,58 @@ export function getMovieOrPlayerElement(): HTMLElement | null {
 }
 
 export function isGuideCollapsed(): boolean {
-  return Boolean(
-    document
-      .querySelector(YTM_SELECTORS.appLayout)
-      ?.hasAttribute('is-guide-collapsed')
+  const layout = document.querySelector<HTMLElement>(YTM_SELECTORS.appLayout);
+  if (
+    layout?.hasAttribute('is-guide-collapsed') ||
+    layout?.hasAttribute('mini-guide-visible')
+  ) {
+    return true;
+  }
+
+  const guide = document.querySelector<HTMLElement>('ytmusic-guide-renderer');
+  if (guide?.hasAttribute('is-collapsed')) {
+    return true;
+  }
+
+  const items = getVisibleGuideFirstSectionItems();
+  if (items) {
+    const rect = items.getBoundingClientRect();
+    if (rect.width > 0 && rect.width < 140) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Returns the currently visible first-section `#items` container inside YTM's left guide.
+ * YTM can render separate `#guide` (expanded drawer) and `#mini-guide` (collapsed rail)
+ * elements; picking the one actually visible on-screen prevents the Stats button from
+ * poking out of an off-screen collapsed drawer and overlapping mini-guide icons.
+ */
+export function getVisibleGuideFirstSectionItems(): HTMLElement | null {
+  const candidates = Array.from(
+    document.querySelectorAll<HTMLElement>(YTM_SELECTORS.guideFirstSectionItems)
   );
+  if (candidates.length === 0) return null;
+
+  for (const el of candidates) {
+    const cs = window.getComputedStyle(el);
+    if (
+      cs.display === 'none' ||
+      cs.visibility === 'hidden' ||
+      parseFloat(cs.opacity || '1') < 0.05
+    ) {
+      continue;
+    }
+    const rect = el.getBoundingClientRect();
+    if (rect.width > 20 && rect.height > 20 && rect.right > 20 && rect.left >= -8) {
+      return el;
+    }
+  }
+
+  return null;
 }
 
 export function getQueueContainer(): HTMLElement | null {

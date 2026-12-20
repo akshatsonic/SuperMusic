@@ -5,9 +5,14 @@ import type {
   KeybindSettings,
   ListeningStats,
   NowPlayingState,
+  PerformanceProfileId,
+  PolishSettings,
+  StageSettings,
   SuperMusicSettings,
   TenBandArray,
+  ThemeSettings,
   VibeModeId,
+  VisualizerSettings,
 } from './types';
 
 export const DEFAULT_KEYBINDS: KeybindSettings = {
@@ -56,6 +61,7 @@ export const VIBE_PRESETS: Record<
     desc: string;
     playbackRate: number;
     preservesPitch: boolean;
+    pitchSemitones: number;
     reverbMix: number;
     stereoWidth: number;
   }
@@ -65,6 +71,7 @@ export const VIBE_PRESETS: Record<
     desc: 'Pure studio output',
     playbackRate: 1.0,
     preservesPitch: true,
+    pitchSemitones: 0,
     reverbMix: 0,
     stereoWidth: 1.0,
   },
@@ -73,6 +80,7 @@ export const VIBE_PRESETS: Record<
     desc: '0.85x pitch-dropped lush hall',
     playbackRate: 0.85,
     preservesPitch: false,
+    pitchSemitones: 0,
     reverbMix: 0.42,
     stereoWidth: 1.35,
   },
@@ -81,6 +89,7 @@ export const VIBE_PRESETS: Record<
     desc: '1.22x high-energy pitch shift',
     playbackRate: 1.22,
     preservesPitch: false,
+    pitchSemitones: 0,
     reverbMix: 0.08,
     stereoWidth: 1.15,
   },
@@ -89,6 +98,7 @@ export const VIBE_PRESETS: Record<
     desc: 'Wide arena acoustics',
     playbackRate: 1.0,
     preservesPitch: true,
+    pitchSemitones: 0,
     reverbMix: 0.36,
     stereoWidth: 1.5,
   },
@@ -97,6 +107,7 @@ export const VIBE_PRESETS: Record<
     desc: 'Crisp stereo separation',
     playbackRate: 1.0,
     preservesPitch: true,
+    pitchSemitones: 0,
     reverbMix: 0.04,
     stereoWidth: 1.15,
   },
@@ -111,9 +122,10 @@ export const DEFAULT_SETTINGS: SuperMusicSettings = {
     brightness: 1.0,
     glassBlur: 24,
     ambientMotion: true,
-    liveVideoColors: true,
+    liveVideoColors: false,
     beatReactive: true,
     beatIntensity: 1.2,
+    targetFps: 30,
     customCssEnabled: false,
     customCss: '',
   },
@@ -132,6 +144,7 @@ export const DEFAULT_SETTINGS: SuperMusicSettings = {
     vibeMode: 'normal',
     playbackRate: 1.0,
     preservesPitch: true,
+    pitchSemitones: 0,
     reverbMix: 0,
     stereoWidth: 1.0,
     fadeEnabled: true,
@@ -151,6 +164,7 @@ export const DEFAULT_SETTINGS: SuperMusicSettings = {
     lyricsFontSize: 22,
     hideCast: false,
     hideDislike: false,
+    hideLike: false,
     hideUpgradePrompts: true,
     cinemaMode: false,
     cinemaMediaView: 'video',
@@ -176,6 +190,8 @@ export const DEFAULT_SETTINGS: SuperMusicSettings = {
     artworkStyle: 'glass',
     artworkBeatBounce: true,
     showVisualizerInStage: true,
+    showBeatRings: true,
+    showParticles: true,
     autoCenterWithoutLyrics: true,
     autoHideControls: true,
   },
@@ -199,19 +215,19 @@ export const DEFAULT_SETTINGS: SuperMusicSettings = {
 };
 
 export const DEFAULT_PALETTE: ExtractedPalette = {
-  dominant: { l: 0.48, c: 0.16, h: 272, hex: '#5b4ce6' },
-  vibrant: { l: 0.62, c: 0.22, h: 295, hex: '#a855f7' },
-  accent: { l: 0.68, c: 0.2, h: 340, hex: '#ec4899' },
-  deep: { l: 0.22, c: 0.08, h: 268, hex: '#191432' },
-  glow1: { l: 0.56, c: 0.2, h: 265, hex: '#6366f1' },
-  glow2: { l: 0.6, c: 0.21, h: 328, hex: '#db2777' },
+  dominant: { l: 0.28, c: 0.01, h: 260, hex: '#27272a' },
+  vibrant: { l: 0.84, c: 0.01, h: 260, hex: '#e4e4e7' },
+  accent: { l: 0.78, c: 0.012, h: 260, hex: '#d4d4d8' },
+  deep: { l: 0.16, c: 0.008, h: 260, hex: '#141418' },
+  glow1: { l: 0.42, c: 0.012, h: 260, hex: '#52525b' },
+  glow2: { l: 0.34, c: 0.01, h: 260, hex: '#3f3f46' },
   swatches: [
-    { l: 0.48, c: 0.16, h: 272, hex: '#5b4ce6' },
-    { l: 0.62, c: 0.22, h: 295, hex: '#a855f7' },
-    { l: 0.68, c: 0.2, h: 340, hex: '#ec4899' },
-    { l: 0.56, c: 0.2, h: 265, hex: '#6366f1' },
-    { l: 0.36, c: 0.12, h: 255, hex: '#2e2b6b' },
-    { l: 0.22, c: 0.08, h: 268, hex: '#191432' },
+    { l: 0.84, c: 0.01, h: 260, hex: '#e4e4e7' },
+    { l: 0.72, c: 0.01, h: 260, hex: '#a1a1aa' },
+    { l: 0.56, c: 0.012, h: 260, hex: '#71717a' },
+    { l: 0.42, c: 0.012, h: 260, hex: '#52525b' },
+    { l: 0.28, c: 0.01, h: 260, hex: '#27272a' },
+    { l: 0.16, c: 0.008, h: 260, hex: '#141418' },
   ],
   sourceUrl: '',
 };
@@ -229,6 +245,148 @@ export const DEFAULT_NOW_PLAYING: NowPlayingState = {
   videoId: null,
   updatedAt: 0,
 };
+
+export interface PerformanceProfileSpec {
+  id: PerformanceProfileId;
+  label: string;
+  desc: string;
+  summary: string;
+  theme: Partial<ThemeSettings>;
+  visualizer: Partial<VisualizerSettings>;
+  polish: Partial<PolishSettings>;
+  stage: Partial<StageSettings>;
+}
+
+export const PERFORMANCE_PROFILES: Record<
+  PerformanceProfileId,
+  PerformanceProfileSpec
+> = {
+  low: {
+    id: 'low',
+    label: 'Low',
+    desc: 'Low-End PC / Battery',
+    summary: 'No blur, static backdrop, minimal effects',
+    theme: {
+      ambientMotion: false,
+      glassBlur: 0,
+      liveVideoColors: false,
+      beatReactive: false,
+      beatIntensity: 0.7,
+      targetFps: 15,
+      spicetifySkin: 'native',
+    },
+    visualizer: {
+      enabled: false,
+    },
+    polish: {
+      glassPlaylistBoxes: false,
+      hoverCardLift: false,
+      hiResArtwork: false,
+    },
+    stage: {
+      backgroundMode: 'oled-void',
+      artworkBeatBounce: false,
+      showBeatRings: false,
+      showParticles: false,
+      showVisualizerInStage: false,
+      lyricGlow: false,
+      blurInactiveLyrics: false,
+    },
+  },
+  medium: {
+    id: 'medium',
+    label: 'Medium',
+    desc: 'Balanced / Everyday',
+    summary: 'Smooth glass, cover-locked colors, light FX',
+    theme: {
+      ambientMotion: true,
+      glassBlur: 12,
+      liveVideoColors: false,
+      beatReactive: true,
+      beatIntensity: 1.0,
+      targetFps: 30,
+      spicetifySkin: 'bloom',
+    },
+    visualizer: {
+      enabled: false,
+    },
+    polish: {
+      glassPlaylistBoxes: true,
+      hoverCardLift: true,
+      hiResArtwork: true,
+    },
+    stage: {
+      backgroundMode: 'album-blur',
+      artworkBeatBounce: true,
+      showBeatRings: false,
+      showParticles: true,
+      showVisualizerInStage: true,
+      lyricGlow: true,
+      blurInactiveLyrics: true,
+    },
+  },
+  high: {
+    id: 'high',
+    label: 'High',
+    desc: 'High-End PC / Max',
+    summary: 'Max blur, live video colors, full beat & FX',
+    theme: {
+      ambientMotion: true,
+      glassBlur: 24,
+      liveVideoColors: true,
+      beatReactive: true,
+      beatIntensity: 1.35,
+      targetFps: 60,
+      spicetifySkin: 'bloom',
+    },
+    visualizer: {
+      enabled: true,
+    },
+    polish: {
+      glassPlaylistBoxes: true,
+      hoverCardLift: true,
+      hiResArtwork: true,
+    },
+    stage: {
+      backgroundMode: 'beat-heat',
+      beatReactivity: 1.4,
+      heatSensitivity: 1.35,
+      artworkBeatBounce: true,
+      showBeatRings: true,
+      showParticles: true,
+      showVisualizerInStage: true,
+      lyricGlow: true,
+      blurInactiveLyrics: true,
+    },
+  },
+};
+
+export function detectPerformanceProfile(
+  settings: SuperMusicSettings
+): PerformanceProfileId | 'custom' {
+  for (const id of ['low', 'medium', 'high'] as const) {
+    const p = PERFORMANCE_PROFILES[id];
+    const themeMatch =
+      settings.theme.ambientMotion === p.theme.ambientMotion &&
+      settings.theme.glassBlur === p.theme.glassBlur &&
+      settings.theme.liveVideoColors === p.theme.liveVideoColors &&
+      settings.theme.beatReactive === p.theme.beatReactive &&
+      settings.theme.targetFps === p.theme.targetFps &&
+      settings.theme.spicetifySkin === p.theme.spicetifySkin;
+    const polishMatch =
+      settings.polish.glassPlaylistBoxes === p.polish.glassPlaylistBoxes &&
+      settings.polish.hoverCardLift === p.polish.hoverCardLift &&
+      settings.polish.hiResArtwork === p.polish.hiResArtwork;
+    const vizMatch = settings.visualizer.enabled === p.visualizer.enabled;
+    const stageMatch =
+      settings.stage.backgroundMode === p.stage.backgroundMode &&
+      settings.stage.showBeatRings === p.stage.showBeatRings &&
+      settings.stage.showParticles === p.stage.showParticles &&
+      settings.stage.artworkBeatBounce === p.stage.artworkBeatBounce;
+    if (themeMatch && polishMatch && vizMatch && stageMatch) return id;
+  }
+  return 'custom';
+}
 
 export const DEFAULT_STATS: ListeningStats = {
   totalSeconds: 0,

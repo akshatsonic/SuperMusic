@@ -8,8 +8,6 @@ import { useSuperMusicStore } from '../../shared/store';
 import type { AudioEngine } from '../audio/AudioEngine';
 import { getPlayerElement, getVideoElement } from '../dom/ytmSelectors';
 
-const FRAME_INTERVAL_MS = 32; // ~30fps scoped strictly to <ytmusic-player>
-
 export class PageBeatReactor {
   private rafId: number | null = null;
   private beatHeat: BeatHeatState = { ...INITIAL_BEAT_HEAT };
@@ -99,7 +97,6 @@ export class PageBeatReactor {
     const playerEl = getPlayerElement();
     if (playerEl) {
       playerEl.style.removeProperty('--sm-page-art-scale');
-      playerEl.style.removeProperty('--sm-page-art-glow-spread');
     }
   }
 
@@ -110,7 +107,12 @@ export class PageBeatReactor {
       return;
     }
 
-    if (nowMs - this.lastWriteMs < FRAME_INTERVAL_MS) {
+    const targetFps = Math.max(
+      10,
+      Math.min(60, useSuperMusicStore.getState().settings.theme.targetFps ?? 30)
+    );
+    const frameInterval = targetFps >= 58 ? 0 : 1000 / targetFps;
+    if (nowMs - this.lastWriteMs < frameInterval) {
       this.rafId = window.requestAnimationFrame(this.tick);
       return;
     }
@@ -161,16 +163,12 @@ export class PageBeatReactor {
       intensity
     );
 
-    const artScale = Math.min(1.07, 1 + (shift.scalePulse - 1) * 0.55);
+    const artScale = Math.min(1.025, 1 + (shift.scalePulse - 1) * 0.25);
 
-    // Scope CSS custom properties strictly to <ytmusic-player> (1 node instead of 8,000!)
+    // Scope CSS custom property strictly to <ytmusic-player> (compositor-only scale, zero box-shadow re-rasterization!)
     const playerEl = getPlayerElement();
     if (playerEl) {
       playerEl.style.setProperty('--sm-page-art-scale', artScale.toFixed(4));
-      playerEl.style.setProperty(
-        '--sm-page-art-glow-spread',
-        `${Math.round(shift.glowSpreadPx)}px`
-      );
     }
 
     this.rafId = window.requestAnimationFrame(this.tick);

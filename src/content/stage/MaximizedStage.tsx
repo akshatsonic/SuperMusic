@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Activity,
+  AudioLines,
   Film,
   Heart,
   ListMusic,
@@ -48,6 +48,10 @@ import {
   syncNativeAvMode,
 } from '../dom/ytmSelectors';
 import { useAudioEngine } from '../overlay/AudioEngineContext';
+import {
+  AudioMixerPanel,
+  isAudioMixerModified,
+} from '../audio/AudioMixerPanel';
 import { StageBackgroundCanvas } from './StageBackgroundCanvas';
 import { StageCustomizePanel } from './StageCustomizePanel';
 import { StageVisualizer } from './StageVisualizer';
@@ -419,10 +423,12 @@ export function MaximizedStage() {
   const requestLyricsRetry = useSuperMusicStore((s) => s.requestLyricsRetry);
   const settings = useSuperMusicStore((s) => s.settings);
   const updateStage = useSuperMusicStore((s) => s.updateStage);
-  const updateVisualizer = useSuperMusicStore((s) => s.updateVisualizer);
 
   const [rightTab, setRightTab] = useState<RightTab>('lyrics');
+  const [showLyrics, setShowLyrics] = useState(true);
   const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [mixerOpen, setMixerOpen] = useState(false);
+  const mixerModified = isAudioMixerModified(settings.audio);
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [liveTime, setLiveTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -435,6 +441,8 @@ export function MaximizedStage() {
   );
 
   const stageRootRef = useRef<HTMLDivElement | null>(null);
+  const artWrapRef = useRef<HTMLDivElement | null>(null);
+  const bgArtRef = useRef<HTMLImageElement | null>(null);
   const lyricsScrollRef = useRef<HTMLDivElement | null>(null);
   const lineRefsMap = useRef<Map<number, HTMLButtonElement>>(new Map());
   const userScrollingUntilRef = useRef(0);
@@ -978,7 +986,7 @@ export function MaximizedStage() {
 
   useEffect(() => {
     if (!stageOpen) return;
-    if (!settings.stage.autoHideControls || customizeOpen) {
+    if (!settings.stage.autoHideControls || customizeOpen || mixerOpen) {
       setControlsVisible(true);
       return;
     }
@@ -1003,7 +1011,7 @@ export function MaximizedStage() {
         window.clearTimeout(hideTimerRef.current);
       }
     };
-  }, [stageOpen, settings.stage.autoHideControls, customizeOpen]);
+  }, [stageOpen, settings.stage.autoHideControls, customizeOpen, mixerOpen]);
 
   useEffect(() => {
     if (stageOpen && settings.stage.mediaView === 'video') {
@@ -1017,10 +1025,24 @@ export function MaximizedStage() {
   const hasLyrics = Boolean(matchedLyrics && matchedLyrics.lines.length > 0);
   const centerStage =
     stg.layout === 'centered' ||
+    (rightTab === 'lyrics' && !showLyrics) ||
     (rightTab === 'lyrics' &&
       !hasLyrics &&
       !lyricsLoading &&
       stg.autoCenterWithoutLyrics);
+  const lyricsPanelVisible = !centerStage && rightTab === 'lyrics';
+
+  const toggleLyrics = () => {
+    if (lyricsPanelVisible) {
+      setShowLyrics(false);
+    } else {
+      if (stg.layout === 'centered') {
+        updateStage({ layout: 'split' });
+      }
+      setRightTab('lyrics');
+      setShowLyrics(true);
+    }
+  };
 
   const cover = nowPlaying.hiResArtworkUrl || nowPlaying.artworkUrl;
   const glow1 = oklchToCss(0.55, palette.glow1.c, palette.glow1.h, 0.36);
@@ -1057,6 +1079,7 @@ export function MaximizedStage() {
       void document.exitFullscreen().catch(() => {});
     }
     setCustomizeOpen(false);
+    setMixerOpen(false);
     setStageOpen(false);
   };
 
@@ -1097,13 +1120,14 @@ export function MaximizedStage() {
       <div className="sm-stage-bg">
         {cover && stg.backgroundMode !== 'oled-void' && (
           <img
+            ref={bgArtRef}
             src={cover}
             alt=""
             className="sm-stage-bg-art"
             aria-hidden="true"
           />
         )}
-        <StageBackgroundCanvas stageRootRef={stageRootRef} />
+        <StageBackgroundCanvas artWrapRef={artWrapRef} bgArtRef={bgArtRef} />
       </div>
 
       {/* Top Bar */}
@@ -1117,13 +1141,15 @@ export function MaximizedStage() {
           <span>SuperMusic Stage</span>
         </div>
 
-        <div className="sm-stage-pill-tabs">
+        <div className="sm-stage-pill-tabs" role="toolbar" aria-label="Stage controls">
           <button
             type="button"
             className={`sm-stage-pill-tab ${
-              rightTab === 'lyrics' ? 'sm-stage-pill-tab--active' : ''
+              lyricsPanelVisible ? 'sm-stage-pill-tab--active' : ''
             }`}
-            onClick={() => setRightTab('lyrics')}
+            aria-pressed={lyricsPanelVisible}
+            title={lyricsPanelVisible ? 'Hide Lyrics' : 'Show Lyrics'}
+            onClick={toggleLyrics}
           >
             <Music2 size={13} />
             Lyrics
@@ -1131,52 +1157,76 @@ export function MaximizedStage() {
           <button
             type="button"
             className={`sm-stage-pill-tab ${
-              rightTab === 'queue' ? 'sm-stage-pill-tab--active' : ''
+              !centerStage && rightTab === 'queue'
+                ? 'sm-stage-pill-tab--active'
+                : ''
             }`}
-            onClick={() => setRightTab('queue')}
+            aria-pressed={!centerStage && rightTab === 'queue'}
+            onClick={() => {
+              if (stg.layout === 'centered') {
+                updateStage({ layout: 'split' });
+              }
+              setRightTab('queue');
+            }}
           >
             <ListMusic size={13} />
             Up Next {queue.length > 0 ? `(${queue.length})` : ''}
           </button>
-        </div>
-
-        <div className="sm-stage-actions">
+          <span className="sm-stage-pill-sep" aria-hidden="true" />
           <button
             type="button"
-            className={`sm-stage-btn ${
-              customizeOpen ? 'sm-stage-btn--active' : ''
+            className={`sm-stage-pill-tab ${
+              customizeOpen ? 'sm-stage-pill-tab--active' : ''
             }`}
-            title="Customize Stage (Background, Fonts, Layout)"
-            onClick={() => setCustomizeOpen((v) => !v)}
+            aria-pressed={customizeOpen}
+            title="Customize Stage (Scene, Lyrics, Visuals, Layout)"
+            onClick={() => {
+              setCustomizeOpen((v) => !v);
+              setMixerOpen(false);
+            }}
           >
             <SlidersHorizontal size={13} />
             Customize
           </button>
-
           <button
             type="button"
-            className={`sm-stage-btn ${
-              settings.visualizer.enabled ? 'sm-stage-btn--active' : ''
+            className={`sm-stage-pill-tab ${
+              mixerOpen ? 'sm-stage-pill-tab--active' : ''
             }`}
-            title={`Music Visuals${getShortcutHint(settings.utilities.keybinds, 'toggleVisualizer')}`}
-            onClick={() =>
-              updateVisualizer({ enabled: !settings.visualizer.enabled })
-            }
+            aria-pressed={mixerOpen}
+            title="Audio Mixer (Pitch, Speed, Reverb, 10-Band EQ)"
+            onClick={() => {
+              setMixerOpen((v) => !v);
+              setCustomizeOpen(false);
+            }}
           >
-            <Activity size={13} />
-            Visuals
+            <AudioLines size={13} />
+            Mixer
+            {mixerModified && (
+              <span
+                aria-hidden="true"
+                style={{
+                  width: 5,
+                  height: 5,
+                  borderRadius: '50%',
+                  background: 'var(--sm-accent, #e2e8f0)',
+                  marginLeft: 1,
+                }}
+              />
+            )}
           </button>
-
           <button
             type="button"
-            className="sm-stage-btn"
+            className="sm-stage-pill-tab"
             title="Create Lyric Share Card"
             onClick={handleOpenShareFromStage}
           >
             <Share2 size={13} />
             Share
           </button>
+        </div>
 
+        <div className="sm-stage-actions">
           <button
             type="button"
             className="sm-stage-btn sm-stage-btn--icon"
@@ -1252,7 +1302,7 @@ export function MaximizedStage() {
             </button>
           </div>
 
-          <div className="sm-stage-art-wrap">
+          <div ref={artWrapRef} className="sm-stage-art-wrap">
             <div
               className="sm-stage-energy-ring"
               style={isVinyl ? { borderRadius: '9999px' } : undefined}
@@ -1599,6 +1649,15 @@ export function MaximizedStage() {
       {/* Slide-out Stage Studio Customizer */}
       {customizeOpen && (
         <StageCustomizePanel onClose={() => setCustomizeOpen(false)} />
+      )}
+
+      {/* Compact Stage Audio Mixer */}
+      {mixerOpen && (
+        <AudioMixerPanel
+          variant="dock"
+          onClose={() => setMixerOpen(false)}
+          onWakeAudio={() => audioEngine?.wake()}
+        />
       )}
 
       {/* Auto-hiding Bottom Transport Bar */}

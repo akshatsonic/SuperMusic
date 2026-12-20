@@ -21,6 +21,7 @@ import {
   searchHistoryEntries,
 } from '../lib/stats/statsUtils';
 import { sendRuntimeMessage, useSuperMusicStore } from '../shared/store';
+import { Button, Card, Input, SectionLabel } from './ui';
 
 type StatsSubTab = 'overview' | 'history';
 
@@ -39,6 +40,7 @@ export function StatsControls() {
   const [subTab, setSubTab] = useState<StatsSubTab>('overview');
   const [query, setQuery] = useState('');
   const [exporting, setExporting] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
 
   const stats = useSuperMusicStore((s) => s.stats);
   const palette = useSuperMusicStore((s) => s.palette);
@@ -56,10 +58,7 @@ export function StatsControls() {
     [stats, query]
   );
   const last7Days = useMemo(() => getLastNDaysSeries(stats, 7), [stats]);
-  const maxDaySec = Math.max(
-    1,
-    ...last7Days.map((d) => d.seconds)
-  );
+  const maxDaySec = Math.max(1, ...last7Days.map((d) => d.seconds));
   const currentTrackStat = useMemo(
     () => getTrackStatForTrack(stats, nowPlaying.title, nowPlaying.artist),
     [stats, nowPlaying.title, nowPlaying.artist]
@@ -86,10 +85,10 @@ export function StatsControls() {
   return (
     <div className="space-y-3">
       {/* Sub-navigation */}
-      <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-1">
+      <div className="grid grid-cols-2 gap-1 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--card)] p-1">
         {(
           [
-            ['overview', 'Live Recap', BarChart3],
+            ['overview', 'Overview', BarChart3],
             ['history', 'History', History],
           ] as const
         ).map(([id, label, Icon]) => (
@@ -97,10 +96,10 @@ export function StatsControls() {
             key={id}
             type="button"
             onClick={() => setSubTab(id)}
-            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold transition ${
+            className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-[var(--radius-sm)] py-1.5 text-[11px] font-medium transition ${
               subTab === id
-                ? 'bg-violet-500 text-white shadow'
-                : 'text-white/60 hover:text-white'
+                ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
             }`}
           >
             <Icon size={12} />
@@ -111,67 +110,63 @@ export function StatsControls() {
 
       {/* KPI Row */}
       <div className="grid grid-cols-3 gap-2">
-        <div className="rounded-xl border border-white/8 bg-white/[0.04] p-2.5">
-          <div className="flex items-center gap-1 text-[10px] font-semibold text-white/50">
+        <Card className="p-2.5">
+          <div className="flex items-center gap-1 text-[10px] font-medium text-[var(--muted-foreground)]">
             <Clock size={11} />
             Total
           </div>
-          <div className="mt-1 text-sm font-bold text-white">
+          <div className="mt-1 text-sm font-semibold tabular-nums text-[var(--foreground)]">
             {formatListeningDuration(stats.totalSeconds)}
           </div>
-        </div>
+        </Card>
 
-        <div className="rounded-xl border border-white/8 bg-white/[0.04] p-2.5">
-          <div className="flex items-center gap-1 text-[10px] font-semibold text-white/50">
+        <Card className="p-2.5">
+          <div className="flex items-center gap-1 text-[10px] font-medium text-[var(--muted-foreground)]">
             <Flame size={11} />
             Today
           </div>
-          <div className="mt-1 text-sm font-bold text-white">
+          <div className="mt-1 text-sm font-semibold tabular-nums text-[var(--foreground)]">
             {formatListeningDuration(todaySec)}
           </div>
-        </div>
+        </Card>
 
-        <div className="rounded-xl border border-white/8 bg-white/[0.04] p-2.5">
-          <div className="flex items-center gap-1 text-[10px] font-semibold text-white/50">
+        <Card className="p-2.5">
+          <div className="flex items-center gap-1 text-[10px] font-medium text-[var(--muted-foreground)]">
             <BarChart3 size={11} />
             Plays
           </div>
-          <div className="mt-1 text-sm font-bold text-white">
+          <div className="mt-1 text-sm font-semibold tabular-nums text-[var(--foreground)]">
             {stats.totalPlays}
           </div>
-        </div>
+        </Card>
       </div>
 
-      {/* Current Track Live Counter */}
       {currentTrackStat && (
-        <div className="flex items-center justify-between rounded-xl border border-violet-400/25 bg-violet-500/12 px-3 py-2 text-[11px]">
-          <span className="truncate font-semibold text-white">
+        <Card className="flex items-center justify-between gap-2 border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-2 text-[11px]">
+          <span className="truncate font-medium text-[var(--foreground)]">
             Now: {currentTrackStat.title}
           </span>
-          <span className="shrink-0 font-bold text-violet-200">
+          <span className="shrink-0 tabular-nums font-medium text-[var(--foreground)] opacity-85">
             {currentTrackStat.plays} {currentTrackStat.plays === 1 ? 'play' : 'plays'} •{' '}
             {formatListeningDuration(currentTrackStat.seconds)}
           </span>
-        </div>
+        </Card>
       )}
 
       {subTab === 'overview' && (
         <>
-          {/* 7-Day Activity Bar Chart */}
-          <div className="rounded-xl border border-white/8 bg-white/[0.04] p-3">
+          <Card className="p-3">
             <div className="mb-2 flex items-center justify-between">
-              <span className="text-[10px] font-bold tracking-wider text-white/45 uppercase">
-                Last 7 Days
-              </span>
-              <button
-                type="button"
+              <SectionLabel className="mb-0">Last 7 Days</SectionLabel>
+              <Button
+                variant="secondary"
+                size="xs"
                 disabled={exporting || stats.totalPlays === 0}
                 onClick={() => void handleShareRecap()}
-                className="inline-flex items-center gap-1 rounded-full border border-violet-400/35 bg-violet-500/20 px-2.5 py-1 text-[10.5px] font-bold text-violet-100 transition hover:bg-violet-500/35 disabled:opacity-45"
               >
                 <Download size={11} />
-                {exporting ? 'Rendering...' : 'Download Recap PNG'}
-              </button>
+                {exporting ? 'Rendering...' : 'Recap PNG'}
+              </Button>
             </div>
             <div className="flex h-16 items-end gap-1.5">
               {last7Days.map((d) => {
@@ -184,77 +179,85 @@ export function StatsControls() {
                   >
                     <div className="flex h-11 w-full items-end">
                       <div
-                        className="w-full rounded-t-md bg-gradient-to-t from-violet-500/70 to-fuchsia-400/90 transition-all"
-                        style={{ height: `${pct}%` }}
+                        className="w-full rounded-t-sm transition-all"
+                        style={{
+                          height: `${pct}%`,
+                          background:
+                            d.seconds > 0
+                              ? 'var(--sm-accent, #e4e4e7)'
+                              : 'var(--border)',
+                          opacity: d.seconds > 0 ? 0.88 : 0.6,
+                        }}
                       />
                     </div>
-                    <span className="text-[9px] font-semibold text-white/50">
+                    <span className="text-[9px] font-medium text-[var(--muted-foreground)]">
                       {d.label}
                     </span>
                   </div>
                 );
               })}
             </div>
-          </div>
+          </Card>
 
-          {/* Search Tracks */}
           <div className="relative">
             <Search
               size={13}
-              className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-white/45"
+              className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[var(--muted-foreground)]"
             />
-            <input
+            <Input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search your top tracks..."
-              className="w-full rounded-xl border border-white/10 bg-white/[0.05] py-1.5 pr-3 pl-8 text-xs text-white placeholder:text-white/40 focus:border-violet-400 focus:outline-none"
+              placeholder="Search top tracks..."
+              className="pl-8"
             />
           </div>
 
           <div>
-            <div className="mb-1.5 text-[10px] font-bold tracking-wider text-white/45 uppercase">
-              Top Tracks (On-Device)
-            </div>
+            <SectionLabel>Top Tracks</SectionLabel>
             {topTracks.length === 0 ? (
-              <div className="rounded-xl border border-white/8 bg-white/[0.03] p-4 text-center text-xs text-white/45">
+              <Card
+                subtle
+                className="p-4 text-center text-xs text-[var(--muted-foreground)]"
+              >
                 Play tracks on YouTube Music to build your local stats.
-              </div>
+              </Card>
             ) : (
               <div className="space-y-1.5">
                 {topTracks.map((t, idx) => (
-                  <div
+                  <Card
                     key={`${t.title}-${t.artist}-${idx}`}
-                    className="flex items-center gap-2.5 rounded-xl border border-white/8 bg-white/[0.03] px-2.5 py-2"
+                    subtle
+                    className="flex items-center gap-2.5 px-2.5 py-2"
                   >
                     {t.artworkUrl ? (
                       <img
                         src={t.artworkUrl}
                         alt=""
-                        className="h-8 w-8 shrink-0 rounded-lg object-cover"
+                        className="h-8 w-8 shrink-0 rounded-md object-cover"
                       />
                     ) : (
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-white/40">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[var(--muted)] text-[var(--muted-foreground)]">
                         <Disc3 size={14} />
                       </div>
                     )}
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-semibold text-white">
+                      <div className="truncate text-xs font-medium text-[var(--foreground)]">
                         {t.title}
                       </div>
-                      <div className="truncate text-[10.5px] text-white/50">
+                      <div className="truncate text-[10.5px] text-[var(--muted-foreground)]">
                         {t.artist}
                       </div>
                     </div>
                     <div className="text-right">
-                      <div className="text-[11px] font-bold text-white/85">
+                      <div className="text-[11px] font-medium tabular-nums text-[var(--foreground)]">
                         {formatListeningDuration(t.seconds)}
                       </div>
-                      <div className="text-[10px] text-white/45">
+                      <div className="text-[10px] text-[var(--muted-foreground)]">
                         {t.plays} {t.plays === 1 ? 'play' : 'plays'}
                       </div>
                     </div>
-                  </div>
+                  </Card>
                 ))}
               </div>
             )}
@@ -262,14 +265,12 @@ export function StatsControls() {
 
           {topArtists.length > 0 && (
             <div>
-              <div className="mb-1.5 text-[10px] font-bold tracking-wider text-white/45 uppercase">
-                Top Artists
-              </div>
+              <SectionLabel>Top Artists</SectionLabel>
               <div className="flex flex-wrap gap-1.5">
                 {topArtists.map((a) => (
                   <span
                     key={a.artist}
-                    className="rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-1 text-[11px] font-semibold text-white/80"
+                    className="rounded-md border border-[var(--border)] bg-[var(--card)] px-2 py-1 text-[11px] font-medium text-[var(--foreground)]"
                   >
                     {a.artist} • {formatListeningDuration(a.seconds)}
                   </span>
@@ -278,14 +279,23 @@ export function StatsControls() {
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={() => resetStats()}
-            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-500/20 bg-rose-500/10 py-2 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20"
+          <Button
+            variant="destructive"
+            size="sm"
+            className="w-full"
+            onClick={() => {
+              if (confirmClear) {
+                resetStats();
+                setConfirmClear(false);
+              } else {
+                setConfirmClear(true);
+                window.setTimeout(() => setConfirmClear(false), 3000);
+              }
+            }}
           >
             <Trash2 size={13} />
-            Clear Local Stats
-          </button>
+            {confirmClear ? 'Click again to confirm clear' : 'Clear Local Stats'}
+          </Button>
         </>
       )}
 
@@ -294,58 +304,62 @@ export function StatsControls() {
           <div className="relative">
             <Search
               size={13}
-              className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-white/45"
+              className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[var(--muted-foreground)]"
             />
-            <input
+            <Input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search play history..."
-              className="w-full rounded-xl border border-white/10 bg-white/[0.05] py-1.5 pr-3 pl-8 text-xs text-white placeholder:text-white/40 focus:border-violet-400 focus:outline-none"
+              className="pl-8"
             />
           </div>
 
           {historyList.length === 0 ? (
-            <div className="rounded-xl border border-white/8 bg-white/[0.03] p-4 text-center text-xs text-white/45">
+            <Card
+              subtle
+              className="p-4 text-center text-xs text-[var(--muted-foreground)]"
+            >
               No play history recorded yet.
-            </div>
+            </Card>
           ) : (
             <div className="space-y-1.5">
               {historyList.map((entry, idx) => (
-                <div
+                <Card
                   key={`${entry.playedAt}-${idx}`}
-                  className="flex items-center gap-2.5 rounded-xl border border-white/8 bg-white/[0.03] px-2.5 py-2"
+                  subtle
+                  className="flex items-center gap-2.5 px-2.5 py-2"
                 >
                   {entry.artworkUrl ? (
                     <img
                       src={entry.artworkUrl}
                       alt=""
-                      className="h-8 w-8 shrink-0 rounded-lg object-cover"
+                      className="h-8 w-8 shrink-0 rounded-md object-cover"
                     />
                   ) : (
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-white/40">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[var(--muted)] text-[var(--muted-foreground)]">
                       <Disc3 size={14} />
                     </div>
                   )}
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-xs font-semibold text-white">
+                    <div className="truncate text-xs font-medium text-[var(--foreground)]">
                       {entry.title}
                     </div>
-                    <div className="truncate text-[10.5px] text-white/50">
+                    <div className="truncate text-[10.5px] text-[var(--muted-foreground)]">
                       {entry.artist} • {formatRelativeTime(entry.playedAt)}
                     </div>
                   </div>
                   {entry.videoId && (
-                    <button
-                      type="button"
+                    <Button
+                      variant="secondary"
+                      size="icon"
                       onClick={() => handlePlayTrack(entry.videoId)}
                       title="Play this track"
-                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-violet-500"
                     >
                       <Play size={11} fill="currentColor" />
-                    </button>
+                    </Button>
                   )}
-                </div>
+                </Card>
               ))}
             </div>
           )}

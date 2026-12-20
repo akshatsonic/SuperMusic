@@ -87,9 +87,9 @@ const PAGE_CSS = /* css */ `
     letter-spacing: 0.08em;
     padding: 2px 6px;
     border-radius: 999px;
-    background: rgba(251, 146, 60, 0.22);
-    color: #fdba74;
-    border: 1px solid rgba(251, 146, 60, 0.45);
+    background: color-mix(in srgb, var(--sm-accent, #e2e8f0) 20%, transparent);
+    color: var(--sm-ink-1, #f8fafc);
+    border: 1px solid color-mix(in srgb, var(--sm-accent, #e2e8f0) 45%, transparent);
     pointer-events: none;
   }
 `;
@@ -187,8 +187,8 @@ const TOOLBAR_SHADOW_CSS = /* css */ `
     outline: none;
   }
   .select option {
-    background: #141422;
-    color: #f8fafc;
+    background: var(--sm-surface-1, #141418);
+    color: var(--sm-ink-1, #f8fafc);
   }
   .chip-btn {
     height: 36px;
@@ -215,15 +215,15 @@ const TOOLBAR_SHADOW_CSS = /* css */ `
     background: var(--sm-pill-hover, rgba(255, 255, 255, 0.16));
   }
   .chip-btn.active {
-    background: var(--sm-ink-1, #ffffff);
-    border-color: var(--sm-ink-1, #ffffff);
-    color: #0b0b12;
+    background: var(--sm-pill-selected-bg, #ffffff);
+    border-color: var(--sm-pill-selected-bg, #ffffff);
+    color: var(--sm-pill-selected-ink, #09090b);
     font-weight: 600;
   }
   .chip-btn.warn {
-    background: rgba(251, 146, 60, 0.18);
-    border-color: rgba(251, 146, 60, 0.5);
-    color: #fed7aa;
+    background: color-mix(in srgb, var(--sm-accent, #e2e8f0) 18%, transparent);
+    border-color: color-mix(in srgb, var(--sm-accent, #e2e8f0) 50%, transparent);
+    color: var(--sm-ink-1, #f8fafc);
   }
   .count {
     font-size: 12px;
@@ -275,7 +275,9 @@ export class PlaylistEnhancer {
       }
     });
 
-    this.pollId = window.setInterval(() => this.sync(), 1400);
+    this.pollId = window.setInterval(() => {
+      if (!document.hidden) this.sync();
+    }, 2500);
   }
 
   destroy(): void {

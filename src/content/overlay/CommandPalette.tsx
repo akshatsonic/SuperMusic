@@ -23,6 +23,8 @@ export function CommandPalette() {
   const open = useSuperMusicStore((s) => s.commandPaletteOpen);
   const setOpen = useSuperMusicStore((s) => s.setCommandPaletteOpen);
   const setStageOpen = useSuperMusicStore((s) => s.setStageOpen);
+  const setStatsPageOpen = useSuperMusicStore((s) => s.setStatsPageOpen);
+  const setSettingsPageOpen = useSuperMusicStore((s) => s.setSettingsPageOpen);
   const setPipOpen = useSuperMusicStore((s) => s.setPipOpen);
   const setTourOpen = useSuperMusicStore((s) => s.setTourOpen);
   const openShareCard = useSuperMusicStore((s) => s.openShareCard);
@@ -56,6 +58,32 @@ export function CommandPalette() {
         category: 'Help',
         keywords: 'welcome page guide shortcuts keybinds manual',
         run: () => void sendRuntimeMessage({ type: 'OPEN_WELCOME_PAGE' }),
+      },
+      {
+        id: 'settings-page-toggle',
+        label: 'Open SuperMusic Settings Page',
+        category: 'Settings',
+        keywords: 'supermusic menu settings look sound features tools eq theme',
+        run: () => {
+          const state = useSuperMusicStore.getState();
+          if (state.settings.polish.cinemaMode) {
+            updatePolish({ cinemaMode: false });
+          }
+          setSettingsPageOpen(!state.settingsPageOpen);
+        },
+      },
+      {
+        id: 'stats-page-toggle',
+        label: 'Open Listening Stats & History Page',
+        category: 'Stats',
+        keywords: 'stats recap history top songs artists listening time',
+        run: () => {
+          const state = useSuperMusicStore.getState();
+          if (state.settings.polish.cinemaMode) {
+            updatePolish({ cinemaMode: false });
+          }
+          setStatsPageOpen(!state.statsPageOpen);
+        },
       },
       {
         id: 'stage-toggle',

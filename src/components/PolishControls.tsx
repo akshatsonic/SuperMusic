@@ -1,6 +1,7 @@
 import { syncNativeAvMode } from '../content/dom/ytmSelectors';
 import { useSuperMusicStore } from '../shared/store';
 import { SettingRow, SliderField, ToggleSwitch } from './UiPrimitives';
+import { SectionLabel } from './ui';
 
 export function PolishControls() {
   const polish = useSuperMusicStore((s) => s.settings.polish);
@@ -9,9 +10,7 @@ export function PolishControls() {
   return (
     <div className="space-y-3">
       <div>
-        <div className="mb-1.5 text-[10px] font-bold tracking-wider text-white/45 uppercase">
-          Views &amp; Mini-Bars
-        </div>
+        <SectionLabel>Views &amp; Mini-Bars</SectionLabel>
         <div className="space-y-2">
           <SettingRow
             title="Top Mini-Bar on All Tabs"
@@ -42,7 +41,7 @@ export function PolishControls() {
               title="Cinema Shows Video or Cover"
               subtitle="Pick what appears inside the main box"
               right={
-                <div className="inline-flex rounded-full border border-white/10 bg-white/[0.06] p-0.5">
+                <div className="inline-flex rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--muted)] p-0.5">
                   {(['video', 'cover'] as const).map((mode) => (
                     <button
                       key={mode}
@@ -51,10 +50,10 @@ export function PolishControls() {
                         updatePolish({ cinemaMediaView: mode });
                         syncNativeAvMode(mode);
                       }}
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize transition ${
+                      className={`cursor-pointer rounded-md px-2.5 py-0.5 text-[11px] font-medium capitalize transition ${
                         polish.cinemaMediaView === mode
-                          ? 'bg-violet-500 text-white'
-                          : 'text-white/65 hover:text-white'
+                          ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                          : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                       }`}
                     >
                       {mode}
@@ -82,9 +81,7 @@ export function PolishControls() {
       </div>
 
       <div>
-        <div className="mb-1.5 text-[10px] font-bold tracking-wider text-white/45 uppercase">
-          Playlists &amp; True Shuffle
-        </div>
+        <SectionLabel>Playlists &amp; True Shuffle</SectionLabel>
         <div className="space-y-2">
           <SettingRow
             title="Playlist Search, Sort &amp; Duplicates"
@@ -127,9 +124,7 @@ export function PolishControls() {
       </div>
 
       <div>
-        <div className="mb-1.5 text-[10px] font-bold tracking-wider text-white/45 uppercase">
-          Block Ads &amp; Clutter
-        </div>
+        <SectionLabel>Block Ads &amp; Clutter</SectionLabel>
         <div className="space-y-2">
           <SettingRow
             title="Block Ads &amp; Popups"
@@ -180,13 +175,23 @@ export function PolishControls() {
               />
             }
           />
+
+          <SettingRow
+            title="Hide Thumbs-Up Button"
+            subtitle="Cleaner bottom player bar"
+            right={
+              <ToggleSwitch
+                label="Hide Thumbs-Up Button"
+                checked={polish.hideLike}
+                onChange={(hideLike) => updatePolish({ hideLike })}
+              />
+            }
+          />
         </div>
       </div>
 
       <div>
-        <div className="mb-1.5 text-[10px] font-bold tracking-wider text-white/45 uppercase">
-          Cards, Lyrics &amp; Text
-        </div>
+        <SectionLabel>Cards, Lyrics &amp; Text</SectionLabel>
         <div className="space-y-2">
           <SettingRow
             title="Frosted Song Cards"

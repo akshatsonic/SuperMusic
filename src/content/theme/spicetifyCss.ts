@@ -52,30 +52,8 @@ export function buildSpicetifyVarsCss(
 
   const vib = Math.max(0.25, Math.min(1.6, settings.theme.vibrancy));
   const isMono = palette.vibrant.c < 0.03;
-  const accentC = isMono ? 0.015 : Math.min(0.28, palette.vibrant.c * vib);
   const domC = isMono ? 0.012 : Math.min(0.22, palette.dominant.c * vib);
-  const hue = palette.vibrant.h;
   const domHue = palette.dominant.h;
-
-  const accentSolid = oklchToCss(isLight ? 0.54 : 0.72, accentC, hue);
-  const accentSoft = oklchToCss(
-    isLight ? 0.86 : 0.34,
-    accentC * 0.72,
-    hue,
-    isLight ? 0.34 : 0.28
-  );
-  const accentBorder = oklchToCss(
-    isLight ? 0.58 : 0.74,
-    accentC * 0.85,
-    hue,
-    isLight ? 0.35 : 0.42
-  );
-  const accentGlow = oklchToCss(
-    isLight ? 0.62 : 0.66,
-    accentC,
-    hue,
-    isLight ? 0.22 : 0.32
-  );
 
   let cardRadius = '16px';
   let artRadius = '12px';
@@ -130,15 +108,15 @@ export function buildSpicetifyVarsCss(
     panelBg = isLight
       ? oklchToCss(0.95, Math.min(0.05, domC * 0.3), domHue, 0.58)
       : oklchToCss(0.2, Math.min(0.08, domC * 0.48), domHue, 0.42);
-    cardBorder = accentBorder;
+    cardBorder = 'var(--sm-accent-border)';
   }
 
   return /* css */ `
     :root {
-      --sm-sp-accent: ${accentSolid};
-      --sm-sp-accent-soft: ${accentSoft};
-      --sm-sp-accent-border: ${accentBorder};
-      --sm-sp-accent-glow: ${accentGlow};
+      --sm-sp-accent: var(--sm-accent);
+      --sm-sp-accent-soft: var(--sm-accent-soft);
+      --sm-sp-accent-border: var(--sm-accent-border);
+      --sm-sp-accent-glow: var(--sm-accent-glow);
       --sm-sp-card-radius: ${cardRadius};
       --sm-sp-art-radius: ${artRadius};
       --sm-sp-row-radius: ${rowRadius};
@@ -321,8 +299,8 @@ export function buildSpicetifyStructuralCss(
         border: 1px solid var(--sm-sp-card-border) !important;
         transition:
           transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-          background-color 160ms ease,
-          border-color 160ms ease !important;
+          background-color 320ms cubic-bezier(0.22, 1, 0.36, 1),
+          border-color 320ms cubic-bezier(0.22, 1, 0.36, 1) !important;
       }
 
       yt-lockup-view-model .ytLockupViewModelHost {
@@ -331,7 +309,7 @@ export function buildSpicetifyStructuralCss(
         border: 1px solid var(--sm-sp-card-border) !important;
         transition:
           transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-          border-color 160ms ease !important;
+          border-color 320ms cubic-bezier(0.22, 1, 0.36, 1) !important;
       }
 
       /* Playlist & Album Hero Header Boxes */
@@ -342,6 +320,7 @@ export function buildSpicetifyStructuralCss(
         border-radius: calc(var(--sm-sp-card-radius) + 4px) !important;
         background: var(--sm-sp-panel-bg) !important;
         border: 1px solid var(--sm-sp-card-border) !important;
+        transition: var(--sm-transition) !important;
       }
 
       ${buildCardShelfGlassCss(
@@ -357,6 +336,7 @@ export function buildSpicetifyStructuralCss(
         border-radius: calc(var(--sm-sp-card-radius) + 2px) !important;
         background: var(--sm-sp-panel-bg) !important;
         border: 1px solid var(--sm-sp-card-border) !important;
+        transition: var(--sm-transition) !important;
       }
 
       /* Side Panel Queue & Lyrics Container Box */
@@ -367,6 +347,7 @@ export function buildSpicetifyStructuralCss(
         border: 1px solid var(--sm-sp-card-border) !important;
         box-sizing: border-box !important;
         overflow: hidden !important;
+        transition: var(--sm-transition) !important;
       }
     `
     : '';
@@ -456,7 +437,7 @@ export function buildSpicetifyStructuralCss(
       overflow: hidden !important;
       font-weight: 700 !important;
       letter-spacing: 0.01em !important;
-      transition: background-color 160ms ease, color 160ms ease !important;
+      transition: background-color 320ms cubic-bezier(0.22, 1, 0.36, 1), color 320ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1) !important;
     }
 
     ytmusic-tabs .tab.ytmusic-tabs {
@@ -473,7 +454,7 @@ export function buildSpicetifyStructuralCss(
       overflow: hidden !important;
       font-weight: 700 !important;
       letter-spacing: 0.02em !important;
-      transition: background-color 160ms ease, color 160ms ease !important;
+      transition: background-color 320ms cubic-bezier(0.22, 1, 0.36, 1), color 320ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1) !important;
     }
 
     tp-yt-paper-tab.iron-selected.ytmusic-player-page,
@@ -498,7 +479,7 @@ export function buildSpicetifyStructuralCss(
       position: relative;
       border-radius: var(--sm-sp-row-radius) !important;
       margin: 2px 6px !important;
-      transition: background-color 160ms ease !important;
+      transition: background-color 320ms cubic-bezier(0.22, 1, 0.36, 1) !important;
     }
 
     ytmusic-guide-entry-renderer[active] tp-yt-paper-item.ytmusic-guide-entry-renderer {
@@ -525,7 +506,7 @@ export function buildSpicetifyStructuralCss(
       margin: 2px 0 !important;
       padding-left: 10px !important;
       padding-right: 10px !important;
-      transition: background-color 140ms ease !important;
+      transition: background-color 320ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1) !important;
     }
 
     ytmusic-responsive-list-item-renderer:hover,

@@ -225,6 +225,29 @@ fn is_valid_https_url(url: &str) -> bool {
     url.starts_with("https://") && url.len() <= 250
 }
 
+fn is_verified_ytm_meta<'a>(
+    snap: &MediaSnapshot,
+    web_meta: Option<&'a WebTrackMeta>,
+) -> Option<&'a WebTrackMeta> {
+    let meta = web_meta?;
+    if meta.ytm_open == Some(false) || meta.session_active == Some(false) || !meta.is_playing {
+        return None;
+    }
+    let m_title = meta.title.trim();
+    let s_title = snap.title.trim();
+    if m_title.is_empty() || s_title.is_empty() {
+        return None;
+    }
+    let matches = m_title.eq_ignore_ascii_case(s_title)
+        || s_title.to_lowercase().contains(&m_title.to_lowercase())
+        || m_title.to_lowercase().contains(&s_title.to_lowercase());
+    if matches {
+        Some(meta)
+    } else {
+        None
+    }
+}
+
 fn send_activity(
     pipe: &mut IpcStream,
     enabled: bool,
@@ -238,30 +261,28 @@ fn send_activity(
         .map(|d| d.as_secs())
         .unwrap_or(0);
 
-    let activity = if enabled && snap.active && snap.is_playing && !snap.title.is_empty() {
-        let details = clamp_discord_text(&snap.title, "YouTube Music");
-        let meta_matches = web_meta
-            .map(|m| {
-                !m.title.is_empty()
-                    && (m.title.eq_ignore_ascii_case(snap.title.trim())
-                        || snap.title.to_lowercase().contains(&m.title.to_lowercase())
-                        || m.title.to_lowercase().contains(&snap.title.to_lowercase()))
-            })
-            .unwrap_or(false);
+    // Strictly require verified YouTube Music metadata from the SuperMusic extension bridge
+    // so normal YouTube videos, Spotify, or other browser/desktop media never trigger Discord RPC.
+    let verified_meta = if enabled && snap.active && snap.is_playing && !snap.title.is_empty() {
+        is_verified_ytm_meta(snap, web_meta)
+    } else {
+        None
+    };
 
+    let activity = if let Some(m) = verified_meta {
+        let details = clamp_discord_text(&snap.title, "YouTube Music");
         let album_text = if !snap.album.is_empty() {
             snap.album.clone()
-        } else if meta_matches {
-            web_meta.map(|m| m.album.clone()).unwrap_or_default()
         } else {
-            String::new()
+            m.album.clone()
         };
 
         let artist_raw = if snap.artist.is_empty() {
-            web_meta
-                .filter(|m| meta_matches && !m.artist.is_empty())
-                .map(|m| m.artist.as_str())
-                .unwrap_or("YouTube Music")
+            if !m.artist.is_empty() {
+                m.artist.as_str()
+            } else {
+                "YouTube Music"
+            }
         } else {
             snap.artist.as_str()
         };
@@ -282,71 +303,65 @@ fn send_activity(
             obj["timestamps"] = serde_json::json!({ "start": start, "end": end });
         }
 
-        if let Some(m) = web_meta.filter(|_| meta_matches) {
-            let fallback_yt = m
-                .video_id
-                .as_deref()
-                .map(str::trim)
-                .filter(|v| !v.is_empty() && v.len() <= 20)
-                .map(|v| format!("https://i.ytimg.com/vi/{}/hqdefault.jpg", v))
-                .unwrap_or_default();
+        let fallback_yt = m
+            .video_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|v| !v.is_empty() && v.len() <= 20)
+            .map(|v| format!("https://i.ytimg.com/vi/{}/hqdefault.jpg", v))
+            .unwrap_or_default();
 
-            let cover = if is_valid_https_url(&m.hi_res_artwork_url) {
-                m.hi_res_artwork_url.clone()
-            } else if is_valid_https_url(&m.artwork_url) {
-                m.artwork_url.clone()
-            } else {
-                fallback_yt
-            };
+        let cover = if is_valid_https_url(&m.hi_res_artwork_url) {
+            m.hi_res_artwork_url.clone()
+        } else if is_valid_https_url(&m.artwork_url) {
+            m.artwork_url.clone()
+        } else {
+            fallback_yt
+        };
 
-            let large_label = if album_text.is_empty() {
-                snap.title.clone()
-            } else {
-                format!("Album: {}", album_text)
-            };
+        let large_label = if album_text.is_empty() {
+            snap.title.clone()
+        } else {
+            format!("Album: {}", album_text)
+        };
 
-            if !cover.is_empty() {
-                obj["assets"] = serde_json::json!({
-                    "large_image": cover,
-                    "large_text": clamp_discord_text(&large_label, "YouTube Music"),
-                    "small_image": CROWN_BADGE_URL,
-                    "small_text": "SuperMusic • YouTube Music",
-                });
-            } else {
-                obj["assets"] = serde_json::json!({
-                    "large_image": CROWN_BADGE_URL,
-                    "large_text": clamp_discord_text(&large_label, "SuperMusic • YouTube Music"),
-                });
-            }
-
-            let mut buttons = Vec::new();
-            if let Some(ref vid) = m.video_id {
-                let clean_vid = vid.trim();
-                if !clean_vid.is_empty() && clean_vid.len() <= 20 {
-                    buttons.push(serde_json::json!({
-                        "label": "Listen on YouTube Music",
-                        "url": format!("https://music.youtube.com/watch?v={}", clean_vid),
-                    }));
-                }
-            }
-            let q = url_encode(&format!("{} {} lyrics", snap.title, artist_raw));
-            buttons.push(serde_json::json!({
-                "label": "Search Lyrics",
-                "url": format!("https://www.google.com/search?q={}", q),
-            }));
-            obj["buttons"] = serde_json::Value::Array(buttons);
+        if !cover.is_empty() {
+            obj["assets"] = serde_json::json!({
+                "large_image": cover,
+                "large_text": clamp_discord_text(&large_label, "YouTube Music"),
+                "small_image": CROWN_BADGE_URL,
+                "small_text": "SuperMusic • YouTube Music",
+            });
         } else {
             obj["assets"] = serde_json::json!({
                 "large_image": CROWN_BADGE_URL,
-                "large_text": clamp_discord_text(&snap.title, "SuperMusic • YouTube Music"),
+                "large_text": clamp_discord_text(&large_label, "SuperMusic • YouTube Music"),
             });
         }
+
+        let mut buttons = Vec::new();
+        if let Some(ref vid) = m.video_id {
+            let clean_vid = vid.trim();
+            if !clean_vid.is_empty() && clean_vid.len() <= 20 {
+                buttons.push(serde_json::json!({
+                    "label": "Listen on YouTube Music",
+                    "url": format!("https://music.youtube.com/watch?v={}", clean_vid),
+                }));
+            }
+        }
+        let q = url_encode(&format!("{} {} lyrics", snap.title, artist_raw));
+        buttons.push(serde_json::json!({
+            "label": "Search Lyrics",
+            "url": format!("https://www.google.com/search?q={}", q),
+        }));
+        obj["buttons"] = serde_json::Value::Array(buttons);
 
         Some(obj)
     } else {
         None
     };
 
+    let has_activity = activity.is_some();
     let payload = serde_json::json!({
         "cmd": "SET_ACTIVITY",
         "args": {
@@ -360,8 +375,10 @@ fn send_activity(
     if let Some(reply) = read_ipc_reply(pipe) {
         if reply.contains("\"evt\":\"ERROR\"") {
             write_status(&format!("RPC Error: {}", reply));
+        } else if has_activity {
+            write_status("Connected & Syncing YouTube Music Rich Presence");
         } else {
-            write_status("Connected & Syncing Rich Presence (Sexy Mode)");
+            write_status("Connected (Waiting for YouTube Music playback)");
         }
     }
     Ok(())
@@ -428,15 +445,17 @@ pub fn spawn_discord_worker(
             }
 
             let current_meta = web_meta.lock().ok().and_then(|g| g.clone());
+            let verified_ytm = is_verified_ytm_meta(&latest_snap, current_meta.as_ref()).is_some();
             let art_sig = current_meta
                 .as_ref()
                 .map(|m| m.video_id.as_deref().unwrap_or(""))
                 .unwrap_or("");
 
             let sig = format!(
-                "{}|{}|{}|{}|{}|{}",
+                "{}|{}|{}|{}|{}|{}|{}",
                 latest_snap.active,
                 latest_snap.is_playing,
+                verified_ytm,
                 latest_snap.title,
                 latest_snap.artist,
                 art_sig,

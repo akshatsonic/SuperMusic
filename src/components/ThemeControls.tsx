@@ -1,9 +1,21 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { SPICETIFY_SKIN_META } from '../content/theme/spicetifyCss';
+import {
+  PERFORMANCE_PROFILES,
+  detectPerformanceProfile,
+} from '../shared/defaults';
 import { useSuperMusicStore } from '../shared/store';
-import type { AppearanceMode, SpicetifySkinId, ThemeId } from '../shared/types';
+import type {
+  AppearanceMode,
+  PerformanceProfileId,
+  SpicetifySkinId,
+  ThemeId,
+} from '../shared/types';
 import { SettingRow, SliderField, ToggleSwitch } from './UiPrimitives';
+import { Badge, SectionLabel } from './ui';
+
+const PROFILE_ORDER: PerformanceProfileId[] = ['low', 'medium', 'high'];
 
 const SPICETIFY_SKINS: SpicetifySkinId[] = [
   'bloom',
@@ -23,31 +35,33 @@ const THEME_CARDS: Array<{
     id: 'ambient',
     name: 'Colorful Glow',
     desc: 'Moving background colors from album art',
-    swatch: 'from-indigo-500/70 via-fuchsia-500/50 to-slate-950',
+    swatch:
+      'linear-gradient(120deg, color-mix(in srgb, var(--sm-accent, #a1a1aa) 68%, #09090b), #18181b 65%, #09090b)',
   },
   {
     id: 'oled',
     name: 'Pure Black',
-    desc: 'True #000 black background + bright buttons',
-    swatch: 'from-zinc-900 via-black to-purple-950',
+    desc: 'True #000 black background + crisp controls',
+    swatch: 'linear-gradient(120deg, #000000 0%, #09090b 65%, #18181b 100%)',
   },
   {
     id: 'dynamic',
     name: 'Cover Colors',
     desc: 'Entire page tints to match current song',
-    swatch: 'from-violet-600/70 via-indigo-900 to-slate-950',
+    swatch:
+      'linear-gradient(120deg, color-mix(in srgb, var(--sm-accent, #a1a1aa) 45%, #09090b), color-mix(in srgb, var(--sm-accent, #a1a1aa) 18%, #09090b))',
   },
   {
     id: 'frosted',
     name: 'Bright Glass',
-    desc: 'Light sunny frosted look for daytime',
-    swatch: 'from-sky-100 via-violet-100 to-slate-200',
+    desc: 'Light frosted look for daytime',
+    swatch: 'linear-gradient(120deg, #f4f4f5, #e4e4e7 55%, #d4d4d8)',
   },
   {
     id: 'off',
     name: 'Original YTM',
     desc: 'Keep standard YouTube Music colors',
-    swatch: 'from-neutral-800 to-neutral-950',
+    swatch: 'linear-gradient(120deg, #27272a, #09090b)',
   },
 ];
 
@@ -59,15 +73,48 @@ const APPEARANCE_MODES: Array<{ id: AppearanceMode; label: string }> = [
 
 export function ThemeControls() {
   const [advancedOpen, setAdvancedOpen] = useState(false);
-  const theme = useSuperMusicStore((s) => s.settings.theme);
+  const settings = useSuperMusicStore((s) => s.settings);
+  const theme = settings.theme;
   const updateTheme = useSuperMusicStore((s) => s.updateTheme);
+  const applyPerformanceProfile = useSuperMusicStore(
+    (s) => s.applyPerformanceProfile
+  );
+  const activeProfile = detectPerformanceProfile(settings);
 
   return (
     <div className="space-y-3">
       <div>
-        <div className="mb-2 text-[10px] font-bold tracking-wider text-white/45 uppercase">
-          Pick a Background Look
+        <div className="mb-1.5 flex items-center justify-between">
+          <SectionLabel className="mb-0">Performance Profile</SectionLabel>
+          {activeProfile === 'custom' && (
+            <Badge variant="outline">Custom</Badge>
+          )}
         </div>
+        <div className="grid grid-cols-3 gap-1 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--card)] p-1">
+          {PROFILE_ORDER.map((id) => {
+            const p = PERFORMANCE_PROFILES[id];
+            const active = activeProfile === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                title={p.summary}
+                onClick={() => applyPerformanceProfile(id)}
+                className={`cursor-pointer rounded-[var(--radius-sm)] py-1.5 text-xs font-medium transition ${
+                  active
+                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                    : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                }`}
+              >
+                {p.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div>
+        <SectionLabel>Background Look</SectionLabel>
         <div className="grid grid-cols-2 gap-2">
           {THEME_CARDS.map((card) => {
             const active = theme.active === card.id;
@@ -76,19 +123,23 @@ export function ThemeControls() {
                 key={card.id}
                 type="button"
                 onClick={() => updateTheme({ active: card.id })}
-                className={`group flex flex-col gap-1.5 rounded-xl border p-2.5 text-left transition ${
+                className={`group flex cursor-pointer flex-col gap-1 rounded-[var(--radius)] border p-2 text-left transition ${
                   active
-                    ? 'border-violet-400/80 bg-violet-500/15'
-                    : 'border-white/8 bg-white/[0.03] hover:bg-white/[0.07]'
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-soft)]'
+                    : 'border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary-hover)]'
                 } ${card.id === 'off' ? 'col-span-2' : ''}`}
               >
                 <div
-                  className={`h-6 w-full rounded-lg bg-gradient-to-r ${card.swatch} border border-white/10`}
+                  className="h-5 w-full rounded-md"
+                  style={{
+                    background: card.swatch,
+                    boxShadow: 'inset 0 0 0 1px rgb(255 255 255 / 0.12)',
+                  }}
                 />
-                <div className="text-xs font-semibold text-white">
+                <div className="text-[11.5px] font-medium leading-tight text-[var(--foreground)]">
                   {card.name}
                 </div>
-                <div className="text-[10.5px] leading-tight text-white/55">
+                <div className="text-[10px] leading-tight text-[var(--muted-foreground)]">
                   {card.desc}
                 </div>
               </button>
@@ -98,19 +149,17 @@ export function ThemeControls() {
       </div>
 
       <div>
-        <div className="mb-1.5 text-[10px] font-bold tracking-wider text-white/45 uppercase">
-          Light or Dark Text
-        </div>
-        <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-white/8 bg-white/[0.03] p-1">
+        <SectionLabel>Appearance</SectionLabel>
+        <div className="grid grid-cols-3 gap-1 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--card)] p-1">
           {APPEARANCE_MODES.map((m) => (
             <button
               key={m.id}
               type="button"
               onClick={() => updateTheme({ appearance: m.id })}
-              className={`rounded-lg py-1.5 text-xs font-semibold transition ${
+              className={`cursor-pointer rounded-[var(--radius-sm)] py-1.5 text-xs font-medium transition ${
                 theme.appearance === m.id
-                  ? 'bg-white/15 text-white shadow-sm'
-                  : 'text-white/55 hover:text-white'
+                  ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                  : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
               }`}
             >
               {m.label}
@@ -120,9 +169,7 @@ export function ThemeControls() {
       </div>
 
       <div>
-        <div className="mb-2 text-[10px] font-bold tracking-wider text-white/45 uppercase">
-          Card Shape Style
-        </div>
+        <SectionLabel>Card Style</SectionLabel>
         <div className="grid grid-cols-2 gap-2">
           {SPICETIFY_SKINS.map((id) => {
             const meta = SPICETIFY_SKIN_META[id];
@@ -132,21 +179,21 @@ export function ThemeControls() {
                 key={id}
                 type="button"
                 onClick={() => updateTheme({ spicetifySkin: id })}
-                className={`flex flex-col gap-1 rounded-xl border p-2.5 text-left transition ${
+                className={`flex cursor-pointer flex-col gap-1 rounded-[var(--radius)] border p-2.5 text-left transition ${
                   active
-                    ? 'border-violet-400/80 bg-violet-500/15'
-                    : 'border-white/8 bg-white/[0.03] hover:bg-white/[0.07]'
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-soft)]'
+                    : 'border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary-hover)]'
                 } ${id === 'native' ? 'col-span-2' : ''}`}
               >
                 <div className="flex items-center justify-between gap-1">
-                  <span className="text-xs font-semibold text-white">
+                  <span className="text-xs font-medium text-[var(--foreground)]">
                     {meta.name}
                   </span>
-                  <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-white/70">
+                  <Badge variant={active ? 'default' : 'secondary'}>
                     {meta.badge}
-                  </span>
+                  </Badge>
                 </div>
-                <div className="text-[10px] leading-tight text-white/55">
+                <div className="text-[10.5px] leading-tight text-[var(--muted-foreground)]">
                   {meta.desc}
                 </div>
               </button>
@@ -171,7 +218,7 @@ export function ThemeControls() {
       <button
         type="button"
         onClick={() => setAdvancedOpen((v) => !v)}
-        className="flex w-full items-center justify-between rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2 text-xs font-semibold text-white/80 transition hover:bg-white/[0.06] hover:text-white"
+        className="flex w-full cursor-pointer items-center justify-between rounded-[var(--radius)] border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-xs font-medium text-[var(--foreground)] transition hover:bg-[var(--secondary-hover)]"
       >
         <span>Fine-Tune Colors &amp; Custom CSS</span>
         {advancedOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
@@ -207,6 +254,16 @@ export function ThemeControls() {
             step={2}
             value={theme.glassBlur}
             onChange={(glassBlur) => updateTheme({ glassBlur })}
+          />
+
+          <SliderField
+            label="Animation FPS"
+            valueLabel={`${theme.targetFps} fps`}
+            min={15}
+            max={60}
+            step={1}
+            value={theme.targetFps}
+            onChange={(targetFps) => updateTheme({ targetFps })}
           />
 
           <SettingRow
@@ -245,13 +302,13 @@ export function ThemeControls() {
             />
           )}
 
-          <div className="space-y-2 rounded-xl border border-white/8 bg-white/[0.03] p-3">
+          <div className="space-y-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--card)] p-3">
             <div className="flex items-center justify-between">
               <div>
-                <div className="text-xs font-semibold text-white">
+                <div className="text-xs font-medium text-[var(--foreground)]">
                   Custom CSS
                 </div>
-                <div className="text-[10.5px] text-white/50">
+                <div className="text-[10.5px] text-[var(--muted-foreground)]">
                   For pros: write custom page styles
                 </div>
               </div>
@@ -270,7 +327,7 @@ export function ThemeControls() {
                 placeholder="/* e.g. ytmusic-player-bar { opacity: 0.95; } */"
                 rows={4}
                 spellCheck={false}
-                className="w-full rounded-lg border border-white/10 bg-black/40 p-2 text-[11px] text-white/90 placeholder:text-white/30 focus:border-violet-400 focus:outline-none"
+                className="w-full rounded-[var(--radius-sm)] border border-[var(--input)] bg-[var(--background)] p-2 text-[11px] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:border-[var(--ring)] focus:outline-none focus:ring-1 focus:ring-[var(--ring)]"
               />
             )}
           </div>
