@@ -18,6 +18,7 @@ const VERSION = pkg.version;
 const RELEASE_DIR = join(ROOT, 'release');
 const OUTPUT_DIR = join(ROOT, '.output');
 const ISLAND_RELEASE_DIR = join(ROOT, 'desktop-island', 'target', 'release');
+const ISLAND_VENDOR_DLL = join(ROOT, 'desktop-island', 'vendor', 'WebView2Loader.dll');
 const ISLAND_DIST_DIR = join(ROOT, 'desktop-island', 'dist');
 
 function run(cmd, cwd = ROOT) {
@@ -169,6 +170,10 @@ run('npm run build');
 run('npx wxt build -b firefox --mv3');
 run('cargo build --release', join(ROOT, 'desktop-island'));
 
+// Resolve WebView2Loader.dll: prefer build output if present, otherwise use vendored copy
+const releaseWebviewDll = join(ISLAND_RELEASE_DIR, 'WebView2Loader.dll');
+const webviewDllSrc = existsSync(releaseWebviewDll) ? releaseWebviewDll : ISLAND_VENDOR_DLL;
+
 // Sync desktop-island/dist
 mkdirSync(ISLAND_DIST_DIR, { recursive: true });
 copyFileSync(
@@ -176,7 +181,7 @@ copyFileSync(
   join(ISLAND_DIST_DIR, 'SuperMusicIsland.exe')
 );
 copyFileSync(
-  join(ISLAND_RELEASE_DIR, 'WebView2Loader.dll'),
+  webviewDllSrc,
   join(ISLAND_DIST_DIR, 'WebView2Loader.dll')
 );
 
@@ -223,7 +228,7 @@ copyFileSync(
   join(portableStage, 'SuperMusicIsland.exe')
 );
 copyFileSync(
-  join(ISLAND_RELEASE_DIR, 'WebView2Loader.dll'),
+  webviewDllSrc,
   join(portableStage, 'WebView2Loader.dll')
 );
 run(
@@ -237,7 +242,7 @@ copyFileSync(join(ROOT, 'scripts', 'install.sh'), join(RELEASE_DIR, 'install.sh'
 // 5. Build 1-click Windows Setup Installer (.exe) via NSIS
 const setupExeOut = join(RELEASE_DIR, `SuperMusic-Setup-${VERSION}.exe`);
 run(
-  `makensis -DVERSION=${VERSION} "-DOUT_FILE=${setupExeOut}" "-DICON_FILE=${icoPath}" "${join(ROOT, 'scripts', 'installer.nsi')}"`
+  `makensis -DVERSION=${VERSION} "-DOUT_FILE=${setupExeOut}" "-DICON_FILE=${icoPath}" "-DWEBVIEW_DLL=${webviewDllSrc}" "${join(ROOT, 'scripts', 'installer.nsi')}"`
 );
 
 // Remove intermediate .ico from release upload dir so release folder only holds uploadable assets

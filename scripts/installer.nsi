@@ -22,7 +22,7 @@ SetCompressor /SOLID lzma
   !define ISLAND_EXE "..\desktop-island\target\release\SuperMusicIsland.exe"
 !endif
 !ifndef WEBVIEW_DLL
-  !define WEBVIEW_DLL "..\desktop-island\target\release\WebView2Loader.dll"
+  !define WEBVIEW_DLL "..\desktop-island\vendor\WebView2Loader.dll"
 !endif
 
 Name "SuperMusic ${VERSION}"
