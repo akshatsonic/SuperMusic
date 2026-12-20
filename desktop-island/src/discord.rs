@@ -1,5 +1,8 @@
+#[cfg(target_os = "windows")]
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
+#[cfg(target_os = "linux")]
+use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -42,10 +45,24 @@ pub struct WebTrackMeta {
     pub update_url: String,
 }
 
+#[cfg(target_os = "windows")]
+type IpcStream = File;
+
+#[cfg(target_os = "linux")]
+type IpcStream = UnixStream;
+
 fn app_dir() -> PathBuf {
+    #[cfg(target_os = "windows")]
     let base = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir);
+
+    #[cfg(not(target_os = "windows"))]
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local").join("share")))
+        .unwrap_or_else(std::env::temp_dir);
+
     let dir = base.join("SuperMusicIsland");
     let _ = std::fs::create_dir_all(&dir);
     dir
@@ -118,7 +135,7 @@ fn url_encode(input: &str) -> String {
     out
 }
 
-fn write_ipc_frame(pipe: &mut File, op: u32, payload: &serde_json::Value) -> std::io::Result<()> {
+fn write_ipc_frame(pipe: &mut IpcStream, op: u32, payload: &serde_json::Value) -> std::io::Result<()> {
     let body = serde_json::to_vec(payload)?;
     let mut header = [0u8; 8];
     header[0..4].copy_from_slice(&op.to_le_bytes());
@@ -128,7 +145,7 @@ fn write_ipc_frame(pipe: &mut File, op: u32, payload: &serde_json::Value) -> std
     pipe.flush()
 }
 
-fn read_ipc_reply(pipe: &mut File) -> Option<String> {
+fn read_ipc_reply(pipe: &mut IpcStream) -> Option<String> {
     let mut header = [0u8; 8];
     pipe.read_exact(&mut header).ok()?;
     let len = u32::from_le_bytes([header[4], header[5], header[6], header[7]]) as usize;
@@ -140,7 +157,8 @@ fn read_ipc_reply(pipe: &mut File) -> Option<String> {
     String::from_utf8(buf).ok()
 }
 
-fn connect_discord_pipe(client_id: &str) -> Option<File> {
+#[cfg(target_os = "windows")]
+fn connect_discord_pipe(client_id: &str) -> Option<IpcStream> {
     for idx in 0..=9 {
         let path = format!("\\\\.\\pipe\\discord-ipc-{}", idx);
         if let Ok(mut file) = OpenOptions::new().read(true).write(true).open(&path) {
@@ -163,12 +181,52 @@ fn connect_discord_pipe(client_id: &str) -> Option<File> {
     None
 }
 
+#[cfg(target_os = "linux")]
+fn connect_discord_pipe(client_id: &str) -> Option<IpcStream> {
+    let mut dirs = Vec::new();
+    if let Ok(runtime) = std::env::var("XDG_RUNTIME_DIR") {
+        let rt = PathBuf::from(&runtime);
+        dirs.push(rt.clone());
+        dirs.push(rt.join("app/com.discordapp.Discord"));
+        dirs.push(rt.join("snap.discord"));
+    }
+    if let Ok(tmp) = std::env::var("TMPDIR") {
+        dirs.push(PathBuf::from(tmp));
+    }
+    dirs.push(PathBuf::from("/tmp"));
+
+    for dir in dirs {
+        for idx in 0..=9 {
+            let path = dir.join(format!("discord-ipc-{}", idx));
+            if let Ok(mut stream) = UnixStream::connect(&path) {
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+                let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+                let handshake = serde_json::json!({
+                    "v": 1,
+                    "client_id": client_id,
+                });
+                if write_ipc_frame(&mut stream, OP_HANDSHAKE, &handshake).is_ok() {
+                    if let Some(reply) = read_ipc_reply(&mut stream) {
+                        if reply.contains("\"evt\":\"READY\"") {
+                            write_status(&format!("Connected on {}", path.display()));
+                            return Some(stream);
+                        }
+                        write_status(&format!("Handshake error: {}", reply));
+                        return None;
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
 fn is_valid_https_url(url: &str) -> bool {
     url.starts_with("https://") && url.len() <= 250
 }
 
 fn send_activity(
-    pipe: &mut File,
+    pipe: &mut IpcStream,
     enabled: bool,
     snap: &MediaSnapshot,
     web_meta: Option<&WebTrackMeta>,
@@ -316,7 +374,7 @@ pub fn spawn_discord_worker(
     let (tx, rx): (Sender<MediaSnapshot>, Receiver<MediaSnapshot>) = mpsc::channel();
 
     thread::spawn(move || {
-        let mut pipe: Option<File> = None;
+        let mut pipe: Option<IpcStream> = None;
         let mut active_client_id: Option<String> = None;
         let mut latest_snap = MediaSnapshot::default();
         let mut last_sent_sig = String::new();

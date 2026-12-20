@@ -18,14 +18,22 @@ use base64::Engine as _;
 use tao::dpi::{LogicalPosition, LogicalSize};
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
+#[cfg(target_os = "linux")]
+use tao::platform::unix::{WindowBuilderExtUnix, WindowExtUnix};
+#[cfg(target_os = "windows")]
 use tao::platform::windows::{WindowBuilderExtWindows, WindowExtWindows};
 use tao::window::WindowBuilder;
+#[cfg(target_os = "windows")]
 use windows::core::{w, PCWSTR};
+#[cfg(target_os = "windows")]
 use windows::Win32::Foundation::{
     BOOL, ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, POINT, RECT,
 };
+#[cfg(target_os = "windows")]
 use windows::Win32::System::Threading::CreateMutexW;
+#[cfg(target_os = "windows")]
 use windows::Win32::UI::Shell::ShellExecuteW;
+#[cfg(target_os = "windows")]
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetCursorPos, GetWindowLongW, GetWindowRect, GetWindowTextW, IsIconic,
     IsWindowVisible, SetForegroundWindow, SetWindowLongW, SetWindowPos, ShowWindow,
@@ -33,6 +41,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SWP_NOSIZE, SW_HIDE, SW_RESTORE, SW_SHOWNOACTIVATE, SW_SHOWNORMAL,
     SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
 };
+#[cfg(target_os = "linux")]
+use wry::WebViewBuilderExtUnix;
 use wry::{WebContext, WebViewBuilder};
 
 use crate::smtc::{MediaCommand, MediaSnapshot};
@@ -90,6 +100,7 @@ fn sanitize_release_url(raw: &str) -> String {
     }
 }
 
+#[cfg(target_os = "windows")]
 fn open_external_url(url: &str) {
     let safe = sanitize_release_url(url);
     let wide: Vec<u16> = safe.encode_utf16().chain(std::iter::once(0)).collect();
@@ -103,6 +114,12 @@ fn open_external_url(url: &str) {
             SW_SHOWNORMAL,
         );
     }
+}
+
+#[cfg(target_os = "linux")]
+fn open_external_url(url: &str) {
+    let safe = sanitize_release_url(url);
+    let _ = std::process::Command::new("xdg-open").arg(safe).spawn();
 }
 
 const FONT_LATIN_BYTES: &[u8] = include_bytes!("../../public/fonts/plus-jakarta-sans.woff2");
@@ -150,228 +167,366 @@ fn build_embedded_html() -> String {
     UI_HTML_TEMPLATE.replace("/*__SM_FONT_FACE__*/", &font_face)
 }
 
-fn webview_data_dir() -> PathBuf {
+fn app_data_dir() -> PathBuf {
+    #[cfg(target_os = "windows")]
     let base = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir);
-    let dir = base.join("SuperMusicIsland").join("WebView2");
+
+    #[cfg(not(target_os = "windows"))]
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local").join("share")))
+        .unwrap_or_else(std::env::temp_dir);
+
+    let dir = base.join("SuperMusicIsland");
     let _ = std::fs::create_dir_all(&dir);
     dir
 }
 
-fn ensure_single_instance() -> bool {
+fn webview_data_dir() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    let sub = "WebView2";
+    #[cfg(not(target_os = "windows"))]
+    let sub = "WebKit";
+
+    let dir = app_data_dir().join(sub);
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
+#[cfg(target_os = "windows")]
+struct InstanceGuard;
+
+#[cfg(target_os = "windows")]
+fn ensure_single_instance() -> Option<InstanceGuard> {
     unsafe {
         let name: Vec<u16> = "Local\\SuperMusicHyperOSIslandMutex"
             .encode_utf16()
             .chain(std::iter::once(0))
             .collect();
         let _ = CreateMutexW(None, true, PCWSTR(name.as_ptr()));
-        GetLastError() != ERROR_ALREADY_EXISTS
-    }
-}
-
-/// Preserves tao's pure DwmEnableBlurBehindWindow transparency and only adds
-/// non-activating topmost tool-window flags (never calls DwmExtendFrameIntoClientArea or SetWindowRgn).
-fn configure_frameless_transparent_window(hwnd: HWND) {
-    unsafe {
-        let ex = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
-        let clean_ex = ex | WS_EX_TOOLWINDOW.0 | WS_EX_TOPMOST.0 | WS_EX_NOACTIVATE.0;
-        SetWindowLongW(hwnd, GWL_EXSTYLE, clean_ex as i32);
-    }
-}
-
-fn set_window_visible_noactivate(hwnd: HWND, webview: &wry::WebView, show: bool) {
-    let _ = webview.set_visible(show);
-    unsafe {
-        if show {
-            let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-            let _ = SetWindowPos(
-                hwnd,
-                HWND_TOPMOST,
-                0,
-                0,
-                0,
-                0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-            );
-        } else {
-            let _ = ShowWindow(hwnd, SW_HIDE);
-        }
-    }
-}
-
-fn get_work_area() -> Option<RECT> {
-    unsafe {
-        let mut work = RECT::default();
-        if SystemParametersInfoW(
-            SPI_GETWORKAREA,
-            0,
-            Some((&mut work as *mut RECT).cast()),
-            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
-        )
-        .is_ok()
-        {
-            Some(work)
+        if GetLastError() != ERROR_ALREADY_EXISTS {
+            Some(InstanceGuard)
         } else {
             None
         }
     }
 }
 
-fn snap_window_top_center(hwnd: HWND, logical_w: f64, logical_h: f64, scale_factor: f64) {
-    unsafe {
-        if let Some(work) = get_work_area() {
-            let phys_w = (logical_w * scale_factor).round() as i32;
-            let phys_h = (logical_h * scale_factor).round() as i32;
-            let work_w = work.right - work.left;
-            let x = work.left + (work_w - phys_w) / 2;
-            let y = work.top;
-            let _ = SetWindowPos(hwnd, HWND_TOPMOST, x, y, phys_w, phys_h, SWP_NOACTIVATE);
-        }
+#[cfg(target_os = "linux")]
+struct InstanceGuard {
+    _listener: std::os::unix::net::UnixListener,
+    path: PathBuf,
+}
+
+#[cfg(target_os = "linux")]
+impl Drop for InstanceGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
     }
 }
 
-/// Smoothly resizes the frameless window around its horizontal center so expanding/collapsing
-/// stays symmetrically aligned whether docked at top-center or dragged anywhere on screen.
-fn resize_preserving_center(
-    hwnd: HWND,
-    logical_w: f64,
-    logical_h: f64,
-    scale_factor: f64,
-    custom_position: bool,
-) {
-    if !custom_position {
-        snap_window_top_center(hwnd, logical_w, logical_h, scale_factor);
-        return;
-    }
+#[cfg(target_os = "linux")]
+fn ensure_single_instance() -> Option<InstanceGuard> {
+    use std::os::unix::net::{UnixListener, UnixStream};
 
-    unsafe {
-        let mut rect = RECT::default();
-        if GetWindowRect(hwnd, &mut rect).is_ok() {
-            let center_x = (rect.left + rect.right) / 2;
-            let phys_w = (logical_w * scale_factor).round() as i32;
-            let phys_h = (logical_h * scale_factor).round() as i32;
-            let x = center_x - phys_w / 2;
-            let y = rect.top;
-            let _ = SetWindowPos(hwnd, HWND_TOPMOST, x, y, phys_w, phys_h, SWP_NOACTIVATE);
-        }
+    let dir = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    let path = dir.join("supermusic-island.sock");
+
+    if UnixStream::connect(&path).is_ok() {
+        return None;
+    }
+    let _ = std::fs::remove_file(&path);
+    match UnixListener::bind(&path) {
+        Ok(listener) => Some(InstanceGuard {
+            _listener: listener,
+            path,
+        }),
+        Err(_) => None,
     }
 }
 
-#[derive(Clone, Copy)]
-struct DragState {
-    start_cursor_x: i32,
-    start_cursor_y: i32,
-    start_win_x: i32,
-    start_win_y: i32,
-}
+#[cfg(target_os = "windows")]
+mod win_platform {
+    use super::*;
 
-fn begin_drag(hwnd: HWND) -> Option<DragState> {
-    unsafe {
-        let mut pt = POINT::default();
-        let mut rect = RECT::default();
-        if GetCursorPos(&mut pt).is_ok() && GetWindowRect(hwnd, &mut rect).is_ok() {
-            Some(DragState {
-                start_cursor_x: pt.x,
-                start_cursor_y: pt.y,
-                start_win_x: rect.left,
-                start_win_y: rect.top,
-            })
-        } else {
-            None
+    /// Preserves tao's pure DwmEnableBlurBehindWindow transparency and only adds
+    /// non-activating topmost tool-window flags (never calls DwmExtendFrameIntoClientArea or SetWindowRgn).
+    pub fn configure_frameless_transparent_window(hwnd: HWND) {
+        unsafe {
+            let ex = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+            let clean_ex = ex | WS_EX_TOOLWINDOW.0 | WS_EX_TOPMOST.0 | WS_EX_NOACTIVATE.0;
+            SetWindowLongW(hwnd, GWL_EXSTYLE, clean_ex as i32);
         }
     }
-}
 
-fn update_drag(hwnd: HWND, drag: DragState, current_logical_w: f64, scale_factor: f64) -> bool {
-    unsafe {
-        let mut pt = POINT::default();
-        if GetCursorPos(&mut pt).is_err() {
-            return false;
-        }
-        let mut x = drag.start_win_x + (pt.x - drag.start_cursor_x);
-        let mut y = drag.start_win_y + (pt.y - drag.start_cursor_y);
-        let mut snapped = false;
-
-        if let Some(work) = get_work_area() {
-            let phys_w = (current_logical_w * scale_factor).round() as i32;
-            let center_x = work.left + ((work.right - work.left) - phys_w) / 2;
-            let snap_dist = (20.0 * scale_factor).round() as i32;
-            if (x - center_x).abs() <= snap_dist && (y - work.top).abs() <= snap_dist {
-                x = center_x;
-                y = work.top;
-                snapped = true;
+    pub fn set_window_visible_noactivate(hwnd: HWND, webview: &wry::WebView, show: bool) {
+        let _ = webview.set_visible(show);
+        unsafe {
+            if show {
+                let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                let _ = SetWindowPos(
+                    hwnd,
+                    HWND_TOPMOST,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                );
+            } else {
+                let _ = ShowWindow(hwnd, SW_HIDE);
             }
         }
-
-        let _ = SetWindowPos(
-            hwnd,
-            HWND_TOPMOST,
-            x,
-            y,
-            0,
-            0,
-            SWP_NOSIZE | SWP_NOACTIVATE,
-        );
-        snapped
     }
-}
 
-struct FindYtmWindowState {
-    self_hwnd: isize,
-    found: Option<HWND>,
-}
-
-unsafe extern "system" fn enum_ytm_window_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
-    let state = &mut *(lparam.0 as *mut FindYtmWindowState);
-    if (hwnd.0 as isize) == state.self_hwnd {
-        return BOOL(1);
-    }
-    if !IsWindowVisible(hwnd).as_bool() {
-        return BOOL(1);
-    }
-    let mut buf = [0u16; 256];
-    let len = GetWindowTextW(hwnd, &mut buf);
-    if len <= 0 {
-        return BOOL(1);
-    }
-    let title = String::from_utf16_lossy(&buf[..len as usize]).to_lowercase();
-    if title.contains("youtube music") {
-        state.found = Some(hwnd);
-        return BOOL(0);
-    }
-    BOOL(1)
-}
-
-fn open_youtube_music_page(self_hwnd: HWND) {
-    unsafe {
-        let mut state = FindYtmWindowState {
-            self_hwnd: self_hwnd.0 as isize,
-            found: None,
-        };
-        let _ = EnumWindows(
-            Some(enum_ytm_window_proc),
-            LPARAM((&mut state as *mut FindYtmWindowState) as isize),
-        );
-
-        if let Some(target) = state.found {
-            if IsIconic(target).as_bool() {
-                let _ = ShowWindow(target, SW_RESTORE);
+    fn get_work_area() -> Option<RECT> {
+        unsafe {
+            let mut work = RECT::default();
+            if SystemParametersInfoW(
+                SPI_GETWORKAREA,
+                0,
+                Some((&mut work as *mut RECT).cast()),
+                SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+            )
+            .is_ok()
+            {
+                Some(work)
+            } else {
+                None
             }
-            let _ = SetForegroundWindow(target);
+        }
+    }
+
+    pub fn snap_window_top_center(hwnd: HWND, logical_w: f64, logical_h: f64, scale_factor: f64) {
+        unsafe {
+            if let Some(work) = get_work_area() {
+                let phys_w = (logical_w * scale_factor).round() as i32;
+                let phys_h = (logical_h * scale_factor).round() as i32;
+                let work_w = work.right - work.left;
+                let x = work.left + (work_w - phys_w) / 2;
+                let y = work.top;
+                let _ = SetWindowPos(hwnd, HWND_TOPMOST, x, y, phys_w, phys_h, SWP_NOACTIVATE);
+            }
+        }
+    }
+
+    pub fn resize_preserving_center(
+        hwnd: HWND,
+        logical_w: f64,
+        logical_h: f64,
+        scale_factor: f64,
+        custom_position: bool,
+    ) {
+        if !custom_position {
+            snap_window_top_center(hwnd, logical_w, logical_h, scale_factor);
             return;
         }
 
-        let _ = ShellExecuteW(
-            None,
-            w!("open"),
-            w!("https://music.youtube.com"),
-            None,
-            None,
-            SW_SHOWNORMAL,
-        );
+        unsafe {
+            let mut rect = RECT::default();
+            if GetWindowRect(hwnd, &mut rect).is_ok() {
+                let center_x = (rect.left + rect.right) / 2;
+                let phys_w = (logical_w * scale_factor).round() as i32;
+                let phys_h = (logical_h * scale_factor).round() as i32;
+                let x = center_x - phys_w / 2;
+                let y = rect.top;
+                let _ = SetWindowPos(hwnd, HWND_TOPMOST, x, y, phys_w, phys_h, SWP_NOACTIVATE);
+            }
+        }
+    }
+
+    #[derive(Clone, Copy)]
+    pub struct DragState {
+        start_cursor_x: i32,
+        start_cursor_y: i32,
+        start_win_x: i32,
+        start_win_y: i32,
+    }
+
+    pub fn begin_drag(hwnd: HWND) -> Option<DragState> {
+        unsafe {
+            let mut pt = POINT::default();
+            let mut rect = RECT::default();
+            if GetCursorPos(&mut pt).is_ok() && GetWindowRect(hwnd, &mut rect).is_ok() {
+                Some(DragState {
+                    start_cursor_x: pt.x,
+                    start_cursor_y: pt.y,
+                    start_win_x: rect.left,
+                    start_win_y: rect.top,
+                })
+            } else {
+                None
+            }
+        }
+    }
+
+    pub fn update_drag(
+        hwnd: HWND,
+        drag: DragState,
+        current_logical_w: f64,
+        scale_factor: f64,
+    ) -> bool {
+        unsafe {
+            let mut pt = POINT::default();
+            if GetCursorPos(&mut pt).is_err() {
+                return false;
+            }
+            let mut x = drag.start_win_x + (pt.x - drag.start_cursor_x);
+            let mut y = drag.start_win_y + (pt.y - drag.start_cursor_y);
+            let mut snapped = false;
+
+            if let Some(work) = get_work_area() {
+                let phys_w = (current_logical_w * scale_factor).round() as i32;
+                let center_x = work.left + ((work.right - work.left) - phys_w) / 2;
+                let snap_dist = (20.0 * scale_factor).round() as i32;
+                if (x - center_x).abs() <= snap_dist && (y - work.top).abs() <= snap_dist {
+                    x = center_x;
+                    y = work.top;
+                    snapped = true;
+                }
+            }
+
+            let _ = SetWindowPos(
+                hwnd,
+                HWND_TOPMOST,
+                x,
+                y,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+            snapped
+        }
+    }
+
+    struct FindYtmWindowState {
+        self_hwnd: isize,
+        found: Option<HWND>,
+    }
+
+    unsafe extern "system" fn enum_ytm_window_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let state = &mut *(lparam.0 as *mut FindYtmWindowState);
+        if (hwnd.0 as isize) == state.self_hwnd {
+            return BOOL(1);
+        }
+        if !IsWindowVisible(hwnd).as_bool() {
+            return BOOL(1);
+        }
+        let mut buf = [0u16; 256];
+        let len = GetWindowTextW(hwnd, &mut buf);
+        if len <= 0 {
+            return BOOL(1);
+        }
+        let title = String::from_utf16_lossy(&buf[..len as usize]).to_lowercase();
+        if title.contains("youtube music") {
+            state.found = Some(hwnd);
+            return BOOL(0);
+        }
+        BOOL(1)
+    }
+
+    pub fn open_youtube_music_page(self_hwnd: HWND) {
+        unsafe {
+            let mut state = FindYtmWindowState {
+                self_hwnd: self_hwnd.0 as isize,
+                found: None,
+            };
+            let _ = EnumWindows(
+                Some(enum_ytm_window_proc),
+                LPARAM((&mut state as *mut FindYtmWindowState) as isize),
+            );
+
+            if let Some(target) = state.found {
+                if IsIconic(target).as_bool() {
+                    let _ = ShowWindow(target, SW_RESTORE);
+                }
+                let _ = SetForegroundWindow(target);
+                return;
+            }
+
+            let _ = ShellExecuteW(
+                None,
+                w!("open"),
+                w!("https://music.youtube.com"),
+                None,
+                None,
+                SW_SHOWNORMAL,
+            );
+        }
     }
 }
+
+#[cfg(target_os = "linux")]
+mod linux_platform {
+    use tao::dpi::{LogicalSize, PhysicalPosition};
+    use tao::window::Window;
+
+    pub fn set_window_visible_noactivate(window: &Window, webview: &wry::WebView, show: bool) {
+        let _ = webview.set_visible(show);
+        window.set_visible(show);
+        if show {
+            window.set_always_on_top(true);
+        }
+    }
+
+    pub fn snap_window_top_center(
+        window: &Window,
+        logical_w: f64,
+        logical_h: f64,
+        scale_factor: f64,
+    ) {
+        window.set_inner_size(LogicalSize::new(logical_w, logical_h));
+        if let Some(mon) = window.primary_monitor().or_else(|| window.current_monitor()) {
+            let pos = mon.position();
+            let size = mon.size();
+            let phys_w = (logical_w * scale_factor).round() as i32;
+            let x = pos.x + ((size.width as i32) - phys_w) / 2;
+            let y = pos.y + (6.0 * scale_factor).round() as i32;
+            window.set_outer_position(PhysicalPosition::new(x, y));
+        }
+        window.set_always_on_top(true);
+    }
+
+    pub fn resize_preserving_center(
+        window: &Window,
+        logical_w: f64,
+        logical_h: f64,
+        scale_factor: f64,
+        custom_position: bool,
+    ) {
+        if !custom_position {
+            snap_window_top_center(window, logical_w, logical_h, scale_factor);
+            return;
+        }
+        let prev_pos = window.outer_position().ok();
+        let prev_size = window.outer_size();
+        window.set_inner_size(LogicalSize::new(logical_w, logical_h));
+        if let Some(pos) = prev_pos {
+            let center_x = pos.x + (prev_size.width as i32) / 2;
+            let phys_w = (logical_w * scale_factor).round() as i32;
+            let x = center_x - phys_w / 2;
+            window.set_outer_position(PhysicalPosition::new(x, pos.y));
+        }
+        window.set_always_on_top(true);
+    }
+
+    pub fn begin_drag(window: &Window) {
+        let _ = window.drag_window();
+    }
+
+    pub fn open_youtube_music_page() {
+        let _ = std::process::Command::new("xdg-open")
+            .arg("https://music.youtube.com")
+            .spawn();
+    }
+}
+
+#[cfg(target_os = "windows")]
+use win_platform::DragState;
 
 fn matching_web_artwork_url(
     snap: &MediaSnapshot,
@@ -413,11 +568,7 @@ fn spawn_web_meta_bridge(
     proxy: EventLoopProxy<UserEvent>,
 ) {
     thread::spawn(move || {
-        let bridge_log = std::env::var_os("LOCALAPPDATA")
-            .map(PathBuf::from)
-            .unwrap_or_else(std::env::temp_dir)
-            .join("SuperMusicIsland")
-            .join("bridge_status.txt");
+        let bridge_log = app_data_dir().join("bridge_status.txt");
 
         let listener = loop {
             match TcpListener::bind("127.0.0.1:47393") {
@@ -515,12 +666,23 @@ fn push_snapshot(webview: &wry::WebView, snap: &MediaSnapshot) {
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    {
+        // Prefer X11/XWayland when DISPLAY is available so KWin/compositors honor
+        // exact top-center positioning, always-on-top, skip-taskbar, and alpha transparency.
+        if std::env::var_os("GDK_BACKEND").is_none() && std::env::var_os("DISPLAY").is_some() {
+            std::env::set_var("GDK_BACKEND", "x11");
+        }
+    }
+
     discord::save_client_id_from_args();
     autostart::register_url_protocol();
 
-    if !ensure_single_instance() {
+    let Some(_instance_guard) = ensure_single_instance() else {
         return;
-    }
+    };
+
+    let force_show = std::env::args().any(|a| a == "--show");
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy_ipc = event_loop.create_proxy();
@@ -528,46 +690,74 @@ fn main() {
     let proxy_meta = event_loop.create_proxy();
     let proxy_tray = event_loop.create_proxy();
 
-    let window = WindowBuilder::new()
-        .with_title("")
+    let wb = WindowBuilder::new()
+        .with_title("SuperMusic Island")
         .with_decorations(false)
-        .with_undecorated_shadow(false)
         .with_transparent(true)
         .with_always_on_top(true)
-        .with_skip_taskbar(true)
         .with_resizable(false)
         .with_focused(false)
         .with_visible(false)
         .with_inner_size(LogicalSize::new(COMPACT_W, COMPACT_H))
-        .with_position(LogicalPosition::new(0.0, 0.0))
+        .with_position(LogicalPosition::new(0.0, 0.0));
+
+    #[cfg(target_os = "windows")]
+    let wb = wb.with_undecorated_shadow(false).with_skip_taskbar(true);
+
+    #[cfg(target_os = "linux")]
+    let wb = wb.with_skip_taskbar(true);
+
+    let window = wb
         .build(&event_loop)
         .expect("Failed to create SuperMusic Island window");
 
+    #[cfg(target_os = "windows")]
     let hwnd = HWND(window.hwnd() as *mut std::ffi::c_void);
     let scale_factor = window.scale_factor();
-    configure_frameless_transparent_window(hwnd);
-    snap_window_top_center(hwnd, COMPACT_W, COMPACT_H, scale_factor);
+
+    #[cfg(target_os = "windows")]
+    {
+        win_platform::configure_frameless_transparent_window(hwnd);
+        win_platform::snap_window_top_center(hwnd, COMPACT_W, COMPACT_H, scale_factor);
+    }
+    #[cfg(target_os = "linux")]
+    {
+        linux_platform::snap_window_top_center(&window, COMPACT_W, COMPACT_H, scale_factor);
+    }
 
     let mut web_context = WebContext::new(Some(webview_data_dir()));
     let html = build_embedded_html();
-    let webview = WebViewBuilder::with_web_context(&mut web_context)
+    let webview_builder = WebViewBuilder::with_web_context(&mut web_context)
         .with_transparent(true)
         .with_devtools(cfg!(debug_assertions))
         .with_html(html)
         .with_ipc_handler(move |req| {
             let _ = proxy_ipc.send_event(UserEvent::Ipc(req.body().to_string()));
-        })
+        });
+
+    #[cfg(target_os = "windows")]
+    let webview = webview_builder
         .build(&window)
         .expect("Failed to initialize WebView2");
 
-    set_window_visible_noactivate(hwnd, &webview, false);
+    #[cfg(target_os = "linux")]
+    let webview = webview_builder
+        .build_gtk(window.default_vbox().expect("Failed to get GTK vbox"))
+        .expect("Failed to initialize WebKitGTK");
+
+    #[cfg(target_os = "windows")]
+    let set_visible = |show: bool| win_platform::set_window_visible_noactivate(hwnd, &webview, show);
+    #[cfg(target_os = "linux")]
+    let set_visible = |show: bool| linux_platform::set_window_visible_noactivate(&window, &webview, show);
+
+    set_visible(force_show);
 
     let cmd_tx = smtc::spawn_smtc_worker(move |snap| {
         let _ = proxy_smtc.send_event(UserEvent::MediaUpdate(snap));
     });
 
-    let visible_flag = Arc::new(AtomicBool::new(false));
-    let auto_hide_flag = Arc::new(AtomicBool::new(true));
+    let visible_flag = Arc::new(AtomicBool::new(force_show));
+    let auto_hide_flag = Arc::new(AtomicBool::new(!force_show));
     let discord_flag = Arc::new(AtomicBool::new(true));
     let pending_update: Arc<Mutex<Option<(String, String)>>> = Arc::new(Mutex::new(None));
     let web_meta = Arc::new(Mutex::new(None));
@@ -579,6 +769,7 @@ fn main() {
     let mut custom_position = false;
     let mut is_expanded = false;
     let mut hud_open = false;
+    #[cfg(target_os = "windows")]
     let mut drag_state: Option<DragState> = None;
     let mut last_snapshot: Option<MediaSnapshot> = None;
 
@@ -610,6 +801,28 @@ fn main() {
 
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
+        let _guard_ref = &_instance_guard;
+
+        let apply_visible = |show: bool| {
+            #[cfg(target_os = "windows")]
+            win_platform::set_window_visible_noactivate(hwnd, &webview, show);
+            #[cfg(target_os = "linux")]
+            linux_platform::set_window_visible_noactivate(&window, &webview, show);
+        };
+
+        let snap_top_center = |w: f64, h: f64, scale: f64| {
+            #[cfg(target_os = "windows")]
+            win_platform::snap_window_top_center(hwnd, w, h, scale);
+            #[cfg(target_os = "linux")]
+            linux_platform::snap_window_top_center(&window, w, h, scale);
+        };
+
+        let resize_center = |w: f64, h: f64, scale: f64, custom_pos: bool| {
+            #[cfg(target_os = "windows")]
+            win_platform::resize_preserving_center(hwnd, w, h, scale, custom_pos);
+            #[cfg(target_os = "linux")]
+            linux_platform::resize_preserving_center(&window, w, h, scale, custom_pos);
+        };
 
         match event {
             Event::UserEvent(UserEvent::MediaUpdate(mut snap)) => {
@@ -619,17 +832,19 @@ fn main() {
                     inactive_since = Some(Instant::now());
                 }
 
-                snap.artwork_url = matching_web_artwork_url(&snap, &web_meta);
+                if let Some(web_url) = matching_web_artwork_url(&snap, &web_meta) {
+                    snap.artwork_url = Some(web_url);
+                }
                 let auto_hide = auto_hide_flag.load(Ordering::Relaxed);
                 let should_show =
                     compute_should_show(manually_hidden, auto_hide, ytm_session_live, snap.active);
                 let currently_visible = visible_flag.load(Ordering::Relaxed);
                 if should_show != currently_visible {
-                    set_window_visible_noactivate(hwnd, &webview, should_show);
+                    apply_visible(should_show);
                     visible_flag.store(should_show, Ordering::Relaxed);
                     if should_show && !custom_position {
                         let (w, h) = current_size(is_expanded, hud_open);
-                        snap_window_top_center(hwnd, w, h, window.scale_factor());
+                        snap_top_center(w, h, window.scale_factor());
                     }
                 }
 
@@ -647,11 +862,12 @@ fn main() {
                 let meta_opt = web_meta.lock().ok().and_then(|g| g.clone());
                 if let Some(ref meta) = meta_opt {
                     let clean_ver = meta.update_version.trim().trim_start_matches(['v', 'V']);
-                    let next_update = if !clean_ver.is_empty() && is_newer_version(clean_ver, APP_VERSION) {
-                        Some((clean_ver.to_string(), sanitize_release_url(&meta.update_url)))
-                    } else {
-                        None
-                    };
+                    let next_update =
+                        if !clean_ver.is_empty() && is_newer_version(clean_ver, APP_VERSION) {
+                            Some((clean_ver.to_string(), sanitize_release_url(&meta.update_url)))
+                        } else {
+                            None
+                        };
                     if let Ok(mut u) = pending_update.lock() {
                         *u = next_update;
                     }
@@ -699,19 +915,20 @@ fn main() {
                 );
                 let currently_visible = visible_flag.load(Ordering::Relaxed);
                 if should_show != currently_visible {
-                    set_window_visible_noactivate(hwnd, &webview, should_show);
+                    apply_visible(should_show);
                     visible_flag.store(should_show, Ordering::Relaxed);
                     if should_show && !custom_position {
                         let (w, h) = current_size(is_expanded, hud_open);
-                        snap_window_top_center(hwnd, w, h, window.scale_factor());
+                        snap_top_center(w, h, window.scale_factor());
                     }
                 }
 
                 if let Some(ref mut snap) = last_snapshot {
-                    let next_url = matching_web_artwork_url(snap, &web_meta);
-                    if next_url != snap.artwork_url {
-                        snap.artwork_url = next_url;
-                        push_snapshot(&webview, snap);
+                    if let Some(next_url) = matching_web_artwork_url(snap, &web_meta) {
+                        if snap.artwork_url.as_deref() != Some(next_url.as_str()) {
+                            snap.artwork_url = Some(next_url);
+                            push_snapshot(&webview, snap);
+                        }
                     }
                     if explicit_live {
                         let _ = discord_tx.send(snap.clone());
@@ -727,35 +944,51 @@ fn main() {
                 } else if msg == "expand" {
                     is_expanded = true;
                     let (w, h) = current_size(is_expanded, hud_open);
-                    resize_preserving_center(hwnd, w, h, window.scale_factor(), custom_position);
+                    resize_center(w, h, window.scale_factor(), custom_position);
                 } else if msg == "collapse" {
                     is_expanded = false;
                     let (w, h) = current_size(is_expanded, hud_open);
-                    resize_preserving_center(hwnd, w, h, window.scale_factor(), custom_position);
+                    resize_center(w, h, window.scale_factor(), custom_position);
                 } else if msg == "hud_show" {
                     hud_open = true;
                     let (w, h) = current_size(is_expanded, hud_open);
-                    resize_preserving_center(hwnd, w, h, window.scale_factor(), custom_position);
+                    resize_center(w, h, window.scale_factor(), custom_position);
                 } else if msg == "hud_hide" {
                     hud_open = false;
                     let (w, h) = current_size(is_expanded, hud_open);
-                    resize_preserving_center(hwnd, w, h, window.scale_factor(), custom_position);
+                    resize_center(w, h, window.scale_factor(), custom_position);
                 } else if msg == "drag_start" {
-                    drag_state = begin_drag(hwnd);
+                    #[cfg(target_os = "windows")]
+                    {
+                        drag_state = win_platform::begin_drag(hwnd);
+                    }
+                    #[cfg(target_os = "linux")]
+                    {
+                        linux_platform::begin_drag(&window);
+                        custom_position = true;
+                    }
                 } else if msg == "drag_move" {
+                    #[cfg(target_os = "windows")]
                     if let Some(drag) = drag_state {
                         let (w, _) = current_size(is_expanded, hud_open);
-                        let snapped = update_drag(hwnd, drag, w, window.scale_factor());
+                        let snapped =
+                            win_platform::update_drag(hwnd, drag, w, window.scale_factor());
                         custom_position = !snapped;
                     }
                 } else if msg == "drag_end" {
-                    drag_state = None;
+                    #[cfg(target_os = "windows")]
+                    {
+                        drag_state = None;
+                    }
                 } else if msg == "recenter" {
                     custom_position = false;
                     let (w, h) = current_size(is_expanded, hud_open);
-                    snap_window_top_center(hwnd, w, h, window.scale_factor());
+                    snap_top_center(w, h, window.scale_factor());
                 } else if msg == "open_ytm" {
-                    open_youtube_music_page(hwnd);
+                    #[cfg(target_os = "windows")]
+                    win_platform::open_youtube_music_page(hwnd);
+                    #[cfg(target_os = "linux")]
+                    linux_platform::open_youtube_music_page();
                 } else if msg == "playpause" {
                     let _ = cmd_tx.send(MediaCommand::PlayPause);
                 } else if msg == "next" {
@@ -768,7 +1001,7 @@ fn main() {
                     manually_hidden = true;
                     is_expanded = false;
                     hud_open = false;
-                    set_window_visible_noactivate(hwnd, &webview, false);
+                    apply_visible(false);
                     visible_flag.store(false, Ordering::Relaxed);
                 } else if let Some(rest) = msg.strip_prefix("volume:") {
                     if let Ok(v) = rest.parse::<u8>() {
@@ -785,11 +1018,11 @@ fn main() {
                 TrayAction::ToggleShow => {
                     let next = !visible_flag.load(Ordering::Relaxed);
                     manually_hidden = !next;
-                    set_window_visible_noactivate(hwnd, &webview, next);
+                    apply_visible(next);
                     visible_flag.store(next, Ordering::Relaxed);
                     if next && !custom_position {
                         let (w, h) = current_size(is_expanded, hud_open);
-                        snap_window_top_center(hwnd, w, h, window.scale_factor());
+                        snap_top_center(w, h, window.scale_factor());
                     }
                 }
                 TrayAction::ToggleAutoHide => {
@@ -798,7 +1031,7 @@ fn main() {
                     let is_active = last_snapshot.as_ref().map(|s| s.active).unwrap_or(false);
                     let should_show =
                         compute_should_show(manually_hidden, next, ytm_session_live, is_active);
-                    set_window_visible_noactivate(hwnd, &webview, should_show);
+                    apply_visible(should_show);
                     visible_flag.store(should_show, Ordering::Relaxed);
                 }
                 TrayAction::ToggleDiscordRpc => {
@@ -808,10 +1041,10 @@ fn main() {
                 TrayAction::Recenter => {
                     manually_hidden = false;
                     custom_position = false;
-                    set_window_visible_noactivate(hwnd, &webview, true);
+                    apply_visible(true);
                     visible_flag.store(true, Ordering::Relaxed);
                     let (w, h) = current_size(is_expanded, hud_open);
-                    snap_window_top_center(hwnd, w, h, window.scale_factor());
+                    snap_top_center(w, h, window.scale_factor());
                 }
                 TrayAction::DownloadUpdate => {
                     let url = pending_update
@@ -831,7 +1064,7 @@ fn main() {
                 ..
             } => {
                 let (w, h) = current_size(is_expanded, hud_open);
-                resize_preserving_center(hwnd, w, h, scale_factor, custom_position);
+                resize_center(w, h, scale_factor, custom_position);
             }
 
             Event::WindowEvent {
@@ -862,7 +1095,7 @@ fn main() {
                     let should_show =
                         compute_should_show(manually_hidden, auto_hide, false, false);
                     if should_show != visible_flag.load(Ordering::Relaxed) {
-                        set_window_visible_noactivate(hwnd, &webview, should_show);
+                        apply_visible(should_show);
                         visible_flag.store(should_show, Ordering::Relaxed);
                     }
                 } else {
