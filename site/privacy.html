@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy Policy — SuperMusic</title>
+    <link rel="icon" type="image/png" href="assets/icon.png" />
+    <style>
+      body {
+        margin: 0;
+        background: #09090b;
+        color: #e4e4e7;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        line-height: 1.65;
+      }
+      main {
+        max-width: 740px;
+        margin: 0 auto;
+        padding: 48px 24px 72px;
+      }
+      a {
+        color: #fb923c;
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      h1 {
+        color: #fff;
+        font-size: 32px;
+        letter-spacing: -0.03em;
+        margin: 12px 0 6px;
+      }
+      h2 {
+        color: #fff;
+        font-size: 19px;
+        margin-top: 28px;
+      }
+      ul {
+        padding-left: 20px;
+      }
+      li {
+        margin: 6px 0;
+      }
+      .meta {
+        color: #a1a1aa;
+        font-size: 14px;
+        margin-bottom: 28px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <a href="index.html">← Back to SuperMusic</a>
+      <h1>Privacy Policy for SuperMusic</h1>
+      <div class="meta">Effective Date: December 19, 2026 • Contact: championabood10@gmail.com</div>
+
+      <h2>Overview</h2>
+      <p>
+        SuperMusic is a browser extension that enhances YouTube Music (<code>https://music.youtube.com</code>) with adaptive visual themes, synced lyrics, Cinema View, real-time Web Audio effects, and cross-tab playback mini-controls. SuperMusic operates locally on your device without user accounts, tracking servers, or analytics.
+      </p>
+
+      <h2>Data Handled Locally</h2>
+      <p>
+        All settings and preferences — including visual theme and skin choices, 10-band equalizer and audio presets, pitch shift settings, custom keyboard shortcuts, selected language, sleep timer state, cached lyrics, and listening statistics (top tracks, top artists, and daily listening seconds) — are stored locally in your browser using <code>chrome.storage.local</code> and are never uploaded to developer-owned servers. You can clear all local data at any time by resetting settings or uninstalling the extension.
+      </p>
+
+      <h2>External Network Requests</h2>
+      <ul>
+        <li><strong>lrc.red &amp; LRCLIB:</strong> Queries public track title, artist, album, and duration solely to fetch synced lyrics. No personal identifiers, cookies, or history are included.</li>
+        <li><strong>YouTube Music &amp; Google Image CDNs:</strong> Reads public track/artist metadata and fetches album covers locally to extract adaptive theme colors and generate offline PNG lyric share cards.</li>
+      </ul>
+
+      <h2>Data Sharing &amp; Selling</h2>
+      <p>
+        SuperMusic does <strong>not</strong> sell, rent, trade, or transfer any user data to third parties, advertisers, or data brokers, and uses no third-party analytics SDKs.
+      </p>
+
+      <h2>Permissions Summary</h2>
+      <ul>
+        <li><strong>storage:</strong> Saves settings, cached lyrics metadata, and local listening stats on-device.</li>
+        <li><strong>notifications:</strong> Shows optional desktop song-change notifications when enabled.</li>
+        <li><strong>tabs:</strong> Finds/focuses your YouTube Music tab to deliver playback commands from the Popup or Top Mini-Bar.</li>
+        <li><strong>scripting:</strong> Mounts the optional cross-tab Top Mini-Bar and handles native navigation when selecting tracks in Cinema View.</li>
+        <li><strong>declarativeNetRequest:</strong> Applies the bundled static <code>rules/adblock.json</code> ruleset when Ad &amp; Promo Blocker is enabled.</li>
+        <li><strong>Host permissions:</strong> Limited to YouTube Music enhancement, cover artwork color extraction, lyrics lookups (<code>lrc.red</code> / <code>lrclib.net</code>), and the optional cross-tab Top Mini-Bar.</li>
+      </ul>
+
+      <h2>Contact</h2>
+      <p>Questions or privacy inquiries: <a href="mailto:championabood10@gmail.com">championabood10@gmail.com</a></p>
+    </main>
+  </body>
+</html>

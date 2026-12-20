@@ -2,16 +2,16 @@ import type { ListeningStats, SuperMusicSettings } from './types';
 
 export const DEVELOPER_EMAIL = 'championabood10@gmail.com';
 
-// Fill in the 32-char Chrome Web Store ID after publishing the initial bundle.
-export const CWS_EXTENSION_ID = '';
+export const CWS_EXTENSION_ID = 'dplgmiaecghigpbjlmmjfoojlidkjbim';
+export const CWS_STORE_URL = `https://chromewebstore.google.com/detail/supermusic-%E2%80%94-premium-yout/${CWS_EXTENSION_ID}`;
 export const GITHUB_REPO_URL = 'https://github.com/madireis/SuperMusic';
 
 /**
- * Returns the Chrome Web Store review URL once published, or Chrome Web Store search.
+ * Returns the Chrome Web Store review URL for the published extension.
  */
 export function getChromeWebStoreReviewUrl(): string {
   if (CWS_EXTENSION_ID) {
-    return `https://chromewebstore.google.com/detail/${CWS_EXTENSION_ID}/reviews`;
+    return `${CWS_STORE_URL}/reviews`;
   }
   return 'https://chromewebstore.google.com/search/SuperMusic%20YouTube%20Music';
 }
@@ -19,7 +19,7 @@ export function getChromeWebStoreReviewUrl(): string {
 /**
  * Builds a pre-filled mailto link for collaborations or bug reports.
  */
-export function getMailtoUrl(kind: 'collab' | 'issue', version = '2.2.0'): string {
+export function getMailtoUrl(kind: 'collab' | 'issue', version = '2.5.0'): string {
   const subject =
     kind === 'collab'
       ? `SuperMusic v${version} — Collaboration / Partnership`

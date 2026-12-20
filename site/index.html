@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Paste your Google Search Console verification meta tag right below this line -->
+    <title>SuperMusic — YouTube Music Themes &amp; Enhancer</title>
+    <meta
+      name="description"
+      content="Free open-source YouTube Music themes & enhancer with synced lyrics stage, Cinema mode, 10-band EQ, real-time pitch shifter, DJ crossfade, ad blocker, listening stats, and Windows/Linux Desktop Pill."
+    />
+    <meta property="og:title" content="SuperMusic — YouTube Music Themes & Enhancer" />
+    <meta
+      property="og:description"
+      content="Upgrade YouTube Music with adaptive cover themes, synced lyrics, Cinema mode, 10-band EQ, pitch shifter, ad blocker, and Discord Rich Presence."
+    />
+    <meta property="og:image" content="assets/cinema.png" />
+    <link rel="icon" type="image/png" href="assets/icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #09090b;
+        --card: rgba(255, 255, 255, 0.04);
+        --border: rgba(255, 255, 255, 0.1);
+        --text: #fafafa;
+        --muted: #a1a1aa;
+        --accent: #ef4444;
+        --accent-2: #fb923c;
+        --gold: #fef08a;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      body {
+        font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        background:
+          radial-gradient(ellipse 80% 45% at 50% -10%, rgba(239, 68, 68, 0.24), transparent 60%),
+          radial-gradient(ellipse 50% 35% at 85% 20%, rgba(251, 146, 60, 0.12), transparent 60%),
+          var(--bg);
+        color: var(--text);
+        line-height: 1.55;
+        -webkit-font-smoothing: antialiased;
+      }
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+      .wrap {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 0 24px;
+      }
+      nav {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        background: rgba(9, 9, 11, 0.72);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      }
+      .nav-inner {
+        height: 68px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        font-weight: 800;
+        font-size: 17px;
+        letter-spacing: -0.02em;
+      }
+      .brand img {
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+      }
+      .nav-links {
+        display: flex;
+        align-items: center;
+        gap: 22px;
+        font-size: 13.5px;
+        font-weight: 600;
+        color: var(--muted);
+      }
+      .nav-links a:hover {
+        color: #fff;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        height: 44px;
+        padding: 0 20px;
+        border-radius: 12px;
+        font-size: 14px;
+        font-weight: 700;
+        border: 1px solid transparent;
+        transition: transform 150ms ease, background 150ms ease, border-color 150ms ease;
+        cursor: pointer;
+      }
+      .btn:hover {
+        transform: translateY(-1px);
+      }
+      .btn-sm {
+        height: 36px;
+        padding: 0 14px;
+        font-size: 13px;
+        border-radius: 10px;
+      }
+      .btn-primary {
+        background: linear-gradient(135deg, #fef08a 0%, #fb923c 55%, #ef4444 100%);
+        color: #09090b;
+        box-shadow: 0 10px 30px rgba(239, 68, 68, 0.28);
+      }
+      .btn-secondary {
+        background: rgba(255, 255, 255, 0.06);
+        border-color: var(--border);
+        color: #fff;
+      }
+      .btn-secondary:hover {
+        background: rgba(255, 255, 255, 0.12);
+      }
+      .hero {
+        padding: 72px 0 42px;
+        text-align: center;
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 6px 13px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+        color: #fef08a;
+        background: rgba(254, 240, 138, 0.08);
+        border: 1px solid rgba(254, 240, 138, 0.22);
+      }
+      h1 {
+        margin: 22px auto 0;
+        max-width: 780px;
+        font-size: clamp(36px, 6vw, 62px);
+        line-height: 1.05;
+        letter-spacing: -0.04em;
+        font-weight: 800;
+      }
+      h1 em {
+        font-style: normal;
+        background: linear-gradient(90deg, #fef08a 0%, #fb923c 55%, #fb7185 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .hero p {
+        margin: 20px auto 0;
+        max-width: 620px;
+        font-size: 17px;
+        color: var(--muted);
+      }
+      .cta-row {
+        margin-top: 30px;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 12px;
+      }
+      .meta-row {
+        margin-top: 16px;
+        font-size: 12.5px;
+        color: #71717a;
+      }
+      .hero-shot {
+        margin: 46px auto 0;
+        max-width: 1000px;
+        border-radius: 20px;
+        padding: 5px;
+        background: linear-gradient(135deg, rgba(255, 255, 255, 0.24), rgba(251, 146, 60, 0.24), rgba(255, 255, 255, 0.05));
+        box-shadow: 0 32px 90px rgba(0, 0, 0, 0.72);
+      }
+      .hero-shot img {
+        display: block;
+        width: 100%;
+        border-radius: 15px;
+      }
+      section {
+        padding: 64px 0;
+      }
+      .sec-head {
+        text-align: center;
+        max-width: 640px;
+        margin: 0 auto 38px;
+      }
+      .sec-head h2 {
+        font-size: clamp(26px, 3.6vw, 38px);
+        letter-spacing: -0.03em;
+        font-weight: 800;
+      }
+      .sec-head p {
+        margin-top: 10px;
+        color: var(--muted);
+        font-size: 15px;
+      }
+      .grid-3 {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 22px;
+      }
+      .card h3 {
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: -0.015em;
+      }
+      .card p {
+        margin-top: 8px;
+        font-size: 13.5px;
+        color: var(--muted);
+      }
+      .gallery {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 18px;
+      }
+      .shot-card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        overflow: hidden;
+      }
+      .shot-card img {
+        width: 100%;
+        display: block;
+      }
+      .shot-cap {
+        padding: 13px 16px;
+        font-size: 13px;
+        font-weight: 600;
+        color: #e4e4e7;
+      }
+      .dl-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+      .dl-card {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        padding: 18px 20px;
+        border-radius: 14px;
+        background: var(--card);
+        border: 1px solid var(--border);
+        transition: background 150ms ease, border-color 150ms ease;
+      }
+      .dl-card:hover {
+        background: rgba(255, 255, 255, 0.08);
+        border-color: rgba(255, 255, 255, 0.24);
+      }
+      .dl-card strong {
+        display: block;
+        font-size: 14.5px;
+      }
+      .dl-card span {
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+      footer {
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        padding: 36px 0 48px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .foot-inner {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      .foot-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 18px;
+      }
+      .foot-links a:hover {
+        color: #fff;
+      }
+      @media (max-width: 820px) {
+        .grid-3,
+        .gallery,
+        .dl-grid {
+          grid-template-columns: 1fr;
+        }
+        .nav-links {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <nav>
+      <div class="wrap nav-inner">
+        <a href="#top" class="brand">
+          <img src="assets/icon.png" alt="SuperMusic logo" />
+          <span>SuperMusic</span>
+        </a>
+        <div class="nav-links">
+          <a href="#features">Features</a>
+          <a href="#screenshots">Screenshots</a>
+          <a href="#downloads">Downloads</a>
+          <a href="privacy.html">Privacy</a>
+          <a href="https://github.com/madireis/SuperMusic" target="_blank" rel="noopener">GitHub</a>
+        </div>
+        <a
+          class="btn btn-primary btn-sm"
+          href="https://chromewebstore.google.com/detail/supermusic-%E2%80%94-premium-yout/dplgmiaecghigpbjlmmjfoojlidkjbim"
+          target="_blank"
+          rel="noopener"
+        >
+          Add to Chrome
+        </a>
+      </div>
+    </nav>
+
+    <main id="top">
+      <header class="wrap hero">
+        <div class="pill">v2.5.0 • Free &amp; Open Source</div>
+        <h1>YouTube Music,<br /><em>Elevated.</em></h1>
+        <p>
+          Adaptive cover themes, full-screen synced lyrics, Cinema mode, a 10-band EQ, real-time pitch shifter, Stage &amp; Cinema Mixer, ad blocker, and a floating Desktop Pill for Windows &amp; Linux.
+        </p>
+        <div class="cta-row">
+          <a
+            class="btn btn-primary"
+            href="https://chromewebstore.google.com/detail/supermusic-%E2%80%94-premium-yout/dplgmiaecghigpbjlmmjfoojlidkjbim"
+            target="_blank"
+            rel="noopener"
+          >
+            Add to Chrome (Free)
+          </a>
+          <a
+            class="btn btn-secondary"
+            href="https://github.com/madireis/SuperMusic/releases/latest"
+            target="_blank"
+            rel="noopener"
+          >
+            Windows, Linux &amp; Firefox Downloads
+          </a>
+        </div>
+        <div class="meta-row">
+          Works on Chrome, Brave, Edge, Opera, Vivaldi &amp; Firefox • No tracking • Local storage only
+        </div>
+
+        <div class="hero-shot">
+          <img src="assets/cinema.png" alt="SuperMusic Cinema Mode on YouTube Music" />
+        </div>
+      </header>
+
+      <section id="features" class="wrap">
+        <div class="sec-head">
+          <h2>Everything YouTube Music was missing</h2>
+          <p>Built to feel fast, clean, and native — with zero ads, zero clutter, and full control over how your music looks and sounds.</p>
+        </div>
+        <div class="grid-3">
+          <div class="card">
+            <h3>Adaptive Cover Themes</h3>
+            <p>Colors smoothly match your current song cover or video across Ambient, OLED Noir, Dynamic, and Frosted daylight modes with 5 UI skins.</p>
+          </div>
+          <div class="card">
+            <h3>Full-Screen Lyrics Stage</h3>
+            <p>Synced lyrics with custom fonts, glow, clean Customize dock (Circles, Bubbles, Blur beat effects), and shareable quote cards.</p>
+          </div>
+          <div class="card">
+            <h3>Cinema Mode</h3>
+            <p>Big rounded video or artwork on top with the full artist profile, top songs, albums, singles, and related artists right below.</p>
+          </div>
+          <div class="card">
+            <h3>Pitch Shifter, Mixer &amp; 10-Band EQ</h3>
+            <p>Shift pitch (-12 to +12 semitones) separately from speed, tweak EQ/reverb/width inside Stage &amp; Cinema Mixer, or pick Slowed + Reverb &amp; Nightcore.</p>
+          </div>
+          <div class="card">
+            <h3>Performance Profiles &amp; FPS</h3>
+            <p>Choose Low, Medium, or High like a game setting — and cap animation FPS (15 / 24 / 30 / 60) to balance sharpness and battery.</p>
+          </div>
+          <div class="card">
+            <h3>Ad Block, Folders &amp; True Shuffle</h3>
+            <p>Skips ads and promo popups, adds playlist search/sort/duplicates, sidebar folders, unbiased True Shuffle, and Hide Like/Dislike.</p>
+          </div>
+          <div class="card">
+            <h3>Native Settings &amp; Stats Pages</h3>
+            <p>Open SuperMusic and Listening Stats directly from the left sidebar — styled natively with 7/14/30-day charts and recap PNG exports.</p>
+          </div>
+          <div class="card">
+            <h3>Windows &amp; Linux Desktop Pill</h3>
+            <p>Optional click-through floating pill above any app or borderless game, with YouTube Music–only Discord Rich Presence.</p>
+          </div>
+          <div class="card">
+            <h3>Private &amp; 22 Languages</h3>
+            <p>All stats, folders, and settings stay locally in your browser. Zero accounts, zero analytics, open source on GitHub.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="screenshots" class="wrap">
+        <div class="sec-head">
+          <h2>See it in action</h2>
+          <p>Designed to match your music while staying clean and easy to use.</p>
+        </div>
+        <div class="gallery">
+          <div class="shot-card">
+            <img src="assets/lyrics.png" alt="Full-Screen Lyrics Stage" />
+            <div class="shot-cap">Full-Screen Synced Lyrics Stage</div>
+          </div>
+          <div class="shot-card">
+            <img src="assets/eq.png" alt="10-Band Equalizer and Audio Effects" />
+            <div class="shot-cap">10-Band EQ, Reverb, Stereo Width &amp; Pitch Shifter</div>
+          </div>
+          <div class="shot-card">
+            <img src="assets/themes.png" alt="Adaptive Themes" />
+            <div class="shot-cap">Cover-Matched Themes &amp; UI Skins</div>
+          </div>
+          <div class="shot-card">
+            <img src="assets/island.png" alt="Floating Mini-Bar and Popup" />
+            <div class="shot-cap">Floating Top Mini-Bar &amp; Quick Controls</div>
+          </div>
+          <div class="shot-card">
+            <img src="assets/pill.png" alt="Desktop Pill" />
+            <div class="shot-cap">Optional Windows &amp; Linux Desktop Pill</div>
+          </div>
+          <div class="shot-card">
+            <img src="assets/discord.png" alt="Discord Rich Presence" />
+            <div class="shot-cap">YouTube Music–Only Discord Rich Presence</div>
+          </div>
+        </div>
+      </section>
+
+      <section id="downloads" class="wrap">
+        <div class="sec-head">
+          <h2>Downloads (v2.5.0)</h2>
+          <p>Install from the Chrome Web Store or grab direct GitHub release packages with SHA-256 checksums.</p>
+        </div>
+        <div class="dl-grid">
+          <a
+            class="dl-card"
+            href="https://chromewebstore.google.com/detail/supermusic-%E2%80%94-premium-yout/dplgmiaecghigpbjlmmjfoojlidkjbim"
+            target="_blank"
+            rel="noopener"
+          >
+            <div>
+              <strong>Chrome Web Store</strong>
+              <span>Chrome, Brave, Edge, Opera, Vivaldi</span>
+            </div>
+            <span>→</span>
+          </a>
+          <a
+            class="dl-card"
+            href="https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-2.5.0-Firefox.zip"
+          >
+            <div>
+              <strong>Firefox Add-on ZIP (128+)</strong>
+              <span>SuperMusic-2.5.0-Firefox.zip</span>
+            </div>
+            <span>↓</span>
+          </a>
+          <a
+            class="dl-card"
+            href="https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Setup-2.5.0.exe"
+          >
+            <div>
+              <strong>Windows 1-Click Installer</strong>
+              <span>Extension + Desktop Pill (.exe)</span>
+            </div>
+            <span>↓</span>
+          </a>
+          <a
+            class="dl-card"
+            href="https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Desktop-Island-2.5.0-linux-x86_64.tar.gz"
+          >
+            <div>
+              <strong>Linux Desktop Pill (x86_64)</strong>
+              <span>Standalone binary (.tar.gz)</span>
+            </div>
+            <span>↓</span>
+          </a>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap foot-inner">
+        <span>SuperMusic — Open source under the repository license.</span>
+        <div class="foot-links">
+          <a href="privacy.html">Privacy Policy</a>
+          <a href="https://chromewebstore.google.com/detail/supermusic-%E2%80%94-premium-yout/dplgmiaecghigpbjlmmjfoojlidkjbim/reviews" target="_blank" rel="noopener">Rate on Chrome Web Store</a>
+          <a href="https://github.com/madireis/SuperMusic" target="_blank" rel="noopener">GitHub</a>
+          <a href="mailto:championabood10@gmail.com">Contact</a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>
