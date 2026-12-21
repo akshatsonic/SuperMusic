@@ -40,21 +40,21 @@
 
 ## Screenshots
 
-| Cinema Mode | Full-Screen Lyrics |
-| :---: | :---: |
-| ![Cinema Mode](store-assets/01-cinema-studio.png) | ![Full-Screen Lyrics](store-assets/02-lyrics-stage.png) |
-
-| Equalizer &amp; Audio Effects | Cover-Matched Themes |
-| :---: | :---: |
-| ![Equalizer & Audio Effects](store-assets/03-audio-equalizer.png) | ![Cover-Matched Themes](store-assets/04-adaptive-themes.png) |
-
 <p align="center">
-  <img src="store-assets/05-island-and-popup.png" alt="Floating Desktop Pill" width="85%" />
+  <img src="store-assets/01-upgrade-yt-music.png" alt="Upgrade YT Music — Default vs SuperMusic" width="100%" />
 </p>
 
-| Desktop HyperIsland | Discord Rich Presence |
+| Cinema Mode | Synced Lyrics Stage |
 | :---: | :---: |
-| <img src="store-assets/07-desktop-hyperisland.png" alt="Desktop HyperIsland" /> | <img src="store-assets/06-discord-presence.png" alt="Discord Rich Presence" width="260" /> |
+| ![Cinema Mode](store-assets/02-cinema-mode.png) | ![Synced Lyrics Stage](store-assets/03-stage-lyrics.png) |
+
+| Listening Stats | Desktop Pill (Windows &amp; Linux) |
+| :---: | :---: |
+| ![Listening Stats](store-assets/04-stats-page.png) | ![Desktop Pill](store-assets/05-desktop-pill.png) |
+
+<p align="center">
+  <img src="store-assets/06-discord-presence.png" alt="Discord Rich Presence" width="260" />
+</p>
 
 ---
 
