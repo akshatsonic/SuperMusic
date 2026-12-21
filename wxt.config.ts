@@ -12,7 +12,7 @@ export default defineConfig({
     short_name: 'SuperMusic',
     description: '__MSG_extDesc__',
     default_locale: 'en',
-    version: '2.5.1',
+    version: '2.5.2',
     ...(browser !== 'firefox' ? { minimum_chrome_version: '114' } : {}),
     ...(browser === 'firefox'
       ? {

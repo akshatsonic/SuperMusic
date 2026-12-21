@@ -243,10 +243,14 @@ export function injectDocumentFonts(
           : buildFontFaceCss(resolveUrl);
 
       if (fallbackCss) {
-        const style = targetDoc.createElement('style');
-        style.id = 'sm-fonts';
-        style.textContent = fallbackCss;
-        head.appendChild(style);
+        try {
+          const style = targetDoc.createElement('style');
+          style.id = 'sm-fonts';
+          style.textContent = fallbackCss;
+          head.appendChild(style);
+        } catch {
+          // Ignore style injection errors under strict CSP or Trusted Types
+        }
       }
     }
 

@@ -45,6 +45,7 @@ export const EN_STRINGS = {
   cinemaBtn: 'Cinema',
   bigLyricsBtn: 'Big Lyrics',
   quickTourBtn: 'Quick Tour',
+  settingsBtn: 'Settings',
   tabLook: 'Look',
   tabSound: 'Sound',
   tabFeatures: 'Features',

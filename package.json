@@ -1,6 +1,6 @@
 {
   "name": "supermusic",
-  "version": "2.5.1",
+  "version": "2.5.2",
   "private": true,
   "type": "module",
   "description": "Upgrade YouTube Music with cover themes, synced lyrics stage, Cinema view, 10-band EQ, smooth crossfade, ad block & mini-player.",

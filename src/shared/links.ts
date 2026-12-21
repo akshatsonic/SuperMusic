@@ -19,7 +19,7 @@ export function getChromeWebStoreReviewUrl(): string {
 /**
  * Builds a pre-filled mailto link for collaborations or bug reports.
  */
-export function getMailtoUrl(kind: 'collab' | 'issue', version = '2.5.1'): string {
+export function getMailtoUrl(kind: 'collab' | 'issue', version = '2.5.2'): string {
   const subject =
     kind === 'collab'
       ? `SuperMusic v${version} — Collaboration / Partnership`

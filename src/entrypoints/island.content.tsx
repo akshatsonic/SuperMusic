@@ -440,7 +440,7 @@ function computeLiveTime(np: NowPlayingState): number {
   return np.duration > 0 ? Math.min(np.duration, next) : next;
 }
 
-function HyperIslandApp() {
+function HyperIslandApp({ host }: { host: HTMLElement }) {
   const [enabled, setEnabled] = useState(DEFAULT_SETTINGS.polish.hyperIsland);
   const [nowPlaying, setNowPlaying] =
     useState<NowPlayingState>(DEFAULT_NOW_PLAYING);
@@ -504,6 +504,7 @@ function HyperIslandApp() {
         STORAGE_KEYS.SETTINGS,
         STORAGE_KEYS.NOW_PLAYING,
         STORAGE_KEYS.PALETTE,
+        STORAGE_KEYS.ISLAND_ACTIVE,
       ],
       (res) => {
         if (res[STORAGE_KEYS.SETTINGS]) {
@@ -520,6 +521,9 @@ function HyperIslandApp() {
         }
         if (res[STORAGE_KEYS.PALETTE]) {
           setPalette(res[STORAGE_KEYS.PALETTE] as ExtractedPalette);
+        }
+        if (res[STORAGE_KEYS.ISLAND_ACTIVE] !== undefined) {
+          setSessionActive(Boolean(res[STORAGE_KEYS.ISLAND_ACTIVE]));
         }
       }
     );
@@ -681,8 +685,59 @@ function HyperIslandApp() {
   const hasTrack =
     Boolean(nowPlaying.title) &&
     nowPlaying.title.toLowerCase() !== 'ready for music';
+  const visible = enabled && !dismissed && hasTrack && sessionActive;
 
-  if (!enabled || dismissed || !hasTrack || !sessionActive) return null;
+  // Promote host into the HTML5 Top Layer via manual popover so it stays above
+  // modal <dialog> and native popover elements, falling back safely if unsupported.
+  useEffect(() => {
+    type PopoverEl = HTMLElement & {
+      showPopover?: () => void;
+      hidePopover?: () => void;
+    };
+    const popEl = host as PopoverEl;
+    if (typeof popEl.showPopover !== 'function' || typeof popEl.hidePopover !== 'function') {
+      return;
+    }
+
+    const syncTopLayer = (forceRepromote = false) => {
+      try {
+        if (visible) {
+          if (!host.hasAttribute('popover')) {
+            host.setAttribute('popover', 'manual');
+          }
+          const isOpen = host.matches(':popover-open');
+          if (forceRepromote && isOpen) {
+            popEl.hidePopover?.();
+          }
+          if (!host.matches(':popover-open')) {
+            popEl.showPopover?.();
+          }
+        } else if (host.hasAttribute('popover') && host.matches(':popover-open')) {
+          popEl.hidePopover?.();
+        }
+      } catch {
+        // Fall back to fixed z-index stacking if the document blocks popover promotion
+        try {
+          host.removeAttribute('popover');
+        } catch {
+          // Ignore attribute cleanup errors
+        }
+      }
+    };
+
+    syncTopLayer(false);
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement && visible) {
+        syncTopLayer(true);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+    };
+  }, [host, visible]);
+
+  if (!visible) return null;
 
   const isMono = palette.vibrant.c < 0.03;
   const accentCss = oklchToCss(
@@ -1069,13 +1124,18 @@ export default defineContentScript({
     mountedInCurrentRuntime = true;
 
     // Register all Plus Jakarta Sans subsets synchronously via embedded binary FontFace
-    injectDocumentFonts(document, true);
-    const fontFaceCss = ensureShadowPlusJakartaCss(document);
+    let fontFaceCss = '';
+    try {
+      injectDocumentFonts(document, true);
+      fontFaceCss = ensureShadowPlusJakartaCss(document);
+    } catch {
+      fontFaceCss = '';
+    }
 
     const host = document.createElement('div');
     host.id = 'sm-hyper-island-host';
     host.style.cssText =
-      'position:fixed;top:0;left:0;width:0;height:0;z-index:2147483647;pointer-events:none;';
+      'position:fixed;inset:0 auto auto 0;top:0;left:0;right:auto;bottom:auto;width:0;height:0;margin:0;padding:0;border:0;outline:none;background:transparent;overflow:visible;z-index:2147483647;pointer-events:none;';
     const shadow = host.attachShadow({ mode: 'open' });
 
     const styleEl = document.createElement('style');
@@ -1087,10 +1147,18 @@ export default defineContentScript({
     document.documentElement.appendChild(host);
 
     const root = createRoot(mountEl);
-    root.render(<HyperIslandApp />);
+    root.render(<HyperIslandApp host={host} />);
 
     ctx.onInvalidated(() => {
       mountedInCurrentRuntime = false;
+      try {
+        const popEl = host as HTMLElement & { hidePopover?: () => void };
+        if (host.hasAttribute('popover') && host.matches(':popover-open')) {
+          popEl.hidePopover?.();
+        }
+      } catch {
+        // Ignore popover teardown errors
+      }
       root.unmount();
       host.remove();
     });

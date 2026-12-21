@@ -70,6 +70,10 @@ export default defineContentScript({
           executePlayerCommand(message.command, message.value);
         } else if (message.type === 'OPEN_STAGE') {
           useSuperMusicStore.getState().setStageOpen(true);
+        } else if (message.type === 'OPEN_SETTINGS_PAGE') {
+          useSuperMusicStore.getState().setSettingsPageOpen(true);
+        } else if (message.type === 'OPEN_STATS_PAGE') {
+          useSuperMusicStore.getState().setStatsPageOpen(true);
         } else if (message.type === 'START_TOUR') {
           useSuperMusicStore.getState().setTourOpen(true, 0);
         }

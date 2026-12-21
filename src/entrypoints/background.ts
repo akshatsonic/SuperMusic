@@ -372,7 +372,7 @@ async function checkForAppUpdate(force = false): Promise<UpdateInfo | null> {
   if (updateCheckInFlight) return updateCheckInFlight;
 
   const task = (async (): Promise<UpdateInfo | null> => {
-    const currentVersion = chrome.runtime?.getManifest?.()?.version ?? '2.5.1';
+    const currentVersion = chrome.runtime?.getManifest?.()?.version ?? '2.5.2';
     const stored = await chrome.storage.local
       .get([STORAGE_KEYS.UPDATE_INFO])
       .catch(() => ({} as Record<string, unknown>));
@@ -577,8 +577,12 @@ export default defineBackground(() => {
   chrome.windows?.onRemoved?.addListener(() => {
     void syncYtmSessionAndBridge();
   });
-  chrome.tabs.onUpdated.addListener((_tabId, changeInfo) => {
-    if (changeInfo.url !== undefined) {
+  chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+    if (changeInfo.url !== undefined || changeInfo.status === 'complete') {
+      const url = changeInfo.url ?? tab.url;
+      if (url && (changeInfo.status === 'complete' || tab.status === 'complete')) {
+        void injectIslandIntoTab(tabId, url);
+      }
       void syncYtmSessionAndBridge();
     }
   });
@@ -794,7 +798,10 @@ export default defineBackground(() => {
           return true;
         }
 
-        case 'OPEN_STAGE': {
+        case 'OPEN_STAGE':
+        case 'OPEN_SETTINGS_PAGE':
+        case 'OPEN_STATS_PAGE': {
+          const msgType = message.type;
           (async () => {
             const tab = await findBestYtmTab();
             if (tab?.id !== undefined) {
@@ -802,7 +809,7 @@ export default defineBackground(() => {
               await chrome.tabs.update(tab.id, { active: true });
               try {
                 await chrome.tabs.sendMessage(tab.id, {
-                  type: 'OPEN_STAGE',
+                  type: msgType,
                 } satisfies RuntimeMessage);
               } catch {
                 // Ignore if content script not ready

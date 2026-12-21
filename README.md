@@ -9,8 +9,8 @@
     <img src="https://github.com/madireis/SuperMusic/actions/workflows/ci.yml/badge.svg" alt="CI" />
   </a>
   &nbsp;
-  <a href="https://github.com/madireis/SuperMusic/releases/tag/v2.5.1">
-    <img src="https://img.shields.io/badge/version-2.5.1-white?style=flat" alt="Version 2.5.1" />
+  <a href="https://github.com/madireis/SuperMusic/releases/tag/v2.5.2">
+    <img src="https://img.shields.io/badge/version-2.5.2-white?style=flat" alt="Version 2.5.2" />
   </a>
 </p>
 
@@ -20,9 +20,9 @@
 
 <p align="center">
   <a href="https://chromewebstore.google.com/detail/supermusic-%E2%80%94-premium-yout/dplgmiaecghigpbjlmmjfoojlidkjbim"><strong>Install on Chrome Web Store</strong></a> &nbsp;•&nbsp;
-  <a href="https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Setup-2.5.1.exe"><strong>Windows (.exe)</strong></a> &nbsp;•&nbsp;
-  <a href="https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Desktop-Island-2.5.1-linux-x86_64.tar.gz"><strong>Linux Desktop Pill</strong></a> &nbsp;•&nbsp;
-  <a href="https://github.com/madireis/SuperMusic/releases/latest"><strong>All Downloads (v2.5.1)</strong></a>
+  <a href="https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Setup-2.5.2.exe"><strong>Windows (.exe)</strong></a> &nbsp;•&nbsp;
+  <a href="https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Desktop-Island-2.5.2-linux-x86_64.tar.gz"><strong>Linux Desktop Pill</strong></a> &nbsp;•&nbsp;
+  <a href="https://github.com/madireis/SuperMusic/releases/latest"><strong>All Downloads (v2.5.2)</strong></a>
 </p>
 
 ---
@@ -100,27 +100,27 @@
 
 ## Easy Setup Guide
 
-No coding tools needed. All **v2.5.1** downloads are built by GitHub Actions with SHA-256 checksums on the **[Releases (v2.5.1)](https://github.com/madireis/SuperMusic/releases/tag/v2.5.1)** page:
+No coding tools needed. All **v2.5.2** downloads are built by GitHub Actions with SHA-256 checksums on the **[Releases (v2.5.2)](https://github.com/madireis/SuperMusic/releases/tag/v2.5.2)** page:
 
 | What you use | Direct Download |
 | --- | --- |
-| **Chrome / Brave / Edge / Opera / Vivaldi (Recommended)** | [**`SuperMusic-2.5.1-Chrome-Brave-Edge-Opera.zip`**](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-2.5.1-Chrome-Brave-Edge-Opera.zip) |
-| **Firefox (128+)** | [**`SuperMusic-2.5.1-Firefox.zip`**](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-2.5.1-Firefox.zip) |
-| **Windows 1-Click Installer (Extension + Desktop Pill)** | [**`SuperMusic-Setup-2.5.1.exe`**](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Setup-2.5.1.exe) |
-| **Windows Desktop Pill Only (Portable)** | [**`SuperMusic-Desktop-Island-2.5.1-win64-portable.zip`**](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Desktop-Island-2.5.1-win64-portable.zip) |
-| **Linux Desktop Pill (`x86_64`)** | [**`SuperMusic-Desktop-Island-2.5.1-linux-x86_64.tar.gz`**](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Desktop-Island-2.5.1-linux-x86_64.tar.gz) |
+| **Chrome / Brave / Edge / Opera / Vivaldi (Recommended)** | [**`SuperMusic-2.5.2-Chrome-Brave-Edge-Opera.zip`**](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-2.5.2-Chrome-Brave-Edge-Opera.zip) |
+| **Firefox (128+)** | [**`SuperMusic-2.5.2-Firefox.zip`**](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-2.5.2-Firefox.zip) |
+| **Windows 1-Click Installer (Extension + Desktop Pill)** | [**`SuperMusic-Setup-2.5.2.exe`**](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Setup-2.5.2.exe) |
+| **Windows Desktop Pill Only (Portable)** | [**`SuperMusic-Desktop-Island-2.5.2-win64-portable.zip`**](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Desktop-Island-2.5.2-win64-portable.zip) |
+| **Linux Desktop Pill (`x86_64`)** | [**`SuperMusic-Desktop-Island-2.5.2-linux-x86_64.tar.gz`**](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Desktop-Island-2.5.2-linux-x86_64.tar.gz) |
 
 > **Good to know:** Until the store listings are live, Chrome, Brave, and Edge may show a small *"Disable developer mode extensions"* message when you open the browser. That is normal for unpacked extensions.
 
 ### 1. Browser Extension (Windows, macOS &amp; Linux)
 
 - **Chrome / Brave / Edge / Opera / Vivaldi:**
-  1. Download **[SuperMusic-2.5.1-Chrome-Brave-Edge-Opera.zip](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-2.5.1-Chrome-Brave-Edge-Opera.zip)** and unzip it.
+  1. Download **[SuperMusic-2.5.2-Chrome-Brave-Edge-Opera.zip](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-2.5.2-Chrome-Brave-Edge-Opera.zip)** and unzip it.
   2. Open `chrome://extensions` *(or `brave://extensions` / `edge://extensions` / `opera://extensions`)*.
   3. Turn **Developer mode** ON (top right) → click **Load unpacked** → pick the unzipped folder.
   4. Open **[music.youtube.com](https://music.youtube.com)** and click **SuperMusic** or **Stats** in the left sidebar (or click the extension icon in your toolbar).
 - **Firefox (`128+`):**
-  1. Download **[SuperMusic-2.5.1-Firefox.zip](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-2.5.1-Firefox.zip)** and unzip it.
+  1. Download **[SuperMusic-2.5.2-Firefox.zip](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-2.5.2-Firefox.zip)** and unzip it.
   2. Open `about:debugging#/runtime/this-firefox` → click **Load Temporary Add-on…** → select `manifest.json`.
 
 <details>
@@ -138,16 +138,16 @@ curl -fsSL https://github.com/madireis/SuperMusic/releases/latest/download/insta
 
 ### 2. Windows 1-Click Installer *(Extension + Desktop Pill)*
 
-1. Download **[SuperMusic-Setup-2.5.1.exe](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Setup-2.5.1.exe)** and run it.
+1. Download **[SuperMusic-Setup-2.5.2.exe](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Setup-2.5.2.exe)** and run it.
 2. When setup finishes, it starts the **Desktop Pill** and opens your browser's Extensions page + the `Extension` folder.
 3. Turn **Developer mode** ON (top right) and drag the `Extension` folder onto the page *(or click **Load unpacked** → paste the path → **Enter**)*.
 4. Open **[music.youtube.com](https://music.youtube.com)** and click **SuperMusic** in the left sidebar!
 
-> *(Want only the Windows Desktop Pill? Download [`SuperMusic-Desktop-Island-2.5.1-win64-portable.zip`](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Desktop-Island-2.5.1-win64-portable.zip), unzip it, and run `SuperMusicIsland.exe`.)*
+> *(Want only the Windows Desktop Pill? Download [`SuperMusic-Desktop-Island-2.5.2-win64-portable.zip`](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Desktop-Island-2.5.2-win64-portable.zip), unzip it, and run `SuperMusicIsland.exe`.)*
 
 ### 3. Linux Desktop Pill *(Optional)*
 
-1. Download **[SuperMusic-Desktop-Island-2.5.1-linux-x86_64.tar.gz](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Desktop-Island-2.5.1-linux-x86_64.tar.gz)** and extract it.
+1. Download **[SuperMusic-Desktop-Island-2.5.2-linux-x86_64.tar.gz](https://github.com/madireis/SuperMusic/releases/latest/download/SuperMusic-Desktop-Island-2.5.2-linux-x86_64.tar.gz)** and extract it.
 2. Open a terminal in that folder and run:
 
 ```bash
@@ -178,7 +178,7 @@ npm install
 npm run build        # or: npm run build:firefox / npm run build:all
 ```
 
-Load `.output/chrome-mv3` (or `.output/firefox-mv3/manifest.json`) in your browser. Run `npm run release:build` to package the extension `.zip`s and `SuperMusic-Setup-2.5.1.exe`.
+Load `.output/chrome-mv3` (or `.output/firefox-mv3/manifest.json`) in your browser. Run `npm run release:build` to package the extension `.zip`s and `SuperMusic-Setup-2.5.2.exe`.
 
 For the Linux/Windows Desktop Pill:
 

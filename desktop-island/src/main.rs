@@ -54,7 +54,7 @@ const COMPACT_H: f64 = 56.0;
 const COMPACT_HUD_H: f64 = 92.0;
 const EXPANDED_W: f64 = 408.0;
 const EXPANDED_H: f64 = 178.0;
-const APP_VERSION: &str = "2.5.1";
+const APP_VERSION: &str = "2.5.2";
 const RELEASES_FALLBACK_URL: &str = "https://github.com/madireis/SuperMusic/releases/latest";
 
 fn parse_semver(raw: &str) -> Vec<u32> {

@@ -367,6 +367,8 @@ export type PlayerCommand =
 
 export type RuntimeMessage =
   | { type: 'OPEN_STAGE' }
+  | { type: 'OPEN_SETTINGS_PAGE' }
+  | { type: 'OPEN_STATS_PAGE' }
   | { type: 'OPEN_WELCOME_PAGE' }
   | { type: 'START_TOUR' }
   | { type: 'FOCUS_YTM_TAB' }
