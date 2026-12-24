@@ -391,6 +391,13 @@ export function StageCustomizePanel({ onClose }: { onClose: () => void }) {
                 })}
                 <span className="sm-dock-sep" aria-hidden="true" />
                 <MiniToggle
+                  checked={stage.artworkBeatBounce}
+                  label="Cover Bounce"
+                  onChange={(artworkBeatBounce) =>
+                    updateStage({ artworkBeatBounce })
+                  }
+                />
+                <MiniToggle
                   checked={stage.showBeatRings !== false}
                   label="Circles"
                   onChange={(showBeatRings) => updateStage({ showBeatRings })}

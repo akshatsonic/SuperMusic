@@ -133,6 +133,7 @@ export function NativeSettingsPage() {
   const setEqBand = useSuperMusicStore((s) => s.setEqBand);
   const applyVibeMode = useSuperMusicStore((s) => s.applyVibeMode);
   const updatePolish = useSuperMusicStore((s) => s.updatePolish);
+  const updateStage = useSuperMusicStore((s) => s.updateStage);
   const updateUtilities = useSuperMusicStore((s) => s.updateUtilities);
   const setSleepTimer = useSuperMusicStore((s) => s.setSleepTimer);
   const setSettingsPageOpen = useSuperMusicStore((s) => s.setSettingsPageOpen);
@@ -382,14 +383,18 @@ export function NativeSettingsPage() {
               />
               <SettingRow
                 title="Beat-reactive artwork"
-                sub="Subtle cover scale pulse on bass hits"
+                sub="Pulse album art on player & lyrics stage without lowering blur or HD quality"
                 control={
                   <NativeToggle
                     label="Beat-reactive artwork"
-                    checked={settings.theme.beatReactive}
-                    onChange={(beatReactive) => {
+                    checked={
+                      settings.theme.beatReactive ||
+                      settings.stage.artworkBeatBounce
+                    }
+                    onChange={(enabled) => {
                       audioEngine?.wake();
-                      updateTheme({ beatReactive });
+                      updateTheme({ beatReactive: enabled });
+                      updateStage({ artworkBeatBounce: enabled });
                     }}
                   />
                 }

@@ -15,6 +15,7 @@ export class PageBeatReactor {
   private timeData = new Uint8Array(new ArrayBuffer(1024));
   private lastTs = 0;
   private lastWriteMs = 0;
+  private smoothScale = 1;
   private unsubStore: (() => void) | null = null;
   private onVisibilityChange: (() => void) | null = null;
 
@@ -94,6 +95,7 @@ export class PageBeatReactor {
   }
 
   private resetVars(): void {
+    this.smoothScale = 1;
     const playerEl = getPlayerElement();
     if (playerEl) {
       playerEl.style.removeProperty('--sm-page-art-scale');
@@ -163,7 +165,12 @@ export class PageBeatReactor {
       intensity
     );
 
-    const artScale = Math.min(1.025, 1 + (shift.scalePulse - 1) * 0.25);
+    const targetArtScale = Math.min(1.028, 1 + (shift.scalePulse - 1) * 0.34);
+    const scaleRate = targetArtScale > this.smoothScale ? 18 : 7.5;
+    const scaleAlpha = 1 - Math.exp(-dtSec * scaleRate);
+    this.smoothScale += (targetArtScale - this.smoothScale) * scaleAlpha;
+    const artScale =
+      Math.abs(this.smoothScale - 1) < 0.0004 ? 1 : this.smoothScale;
 
     // Scope CSS custom property strictly to <ytmusic-player> (compositor-only scale, zero box-shadow re-rasterization!)
     const playerEl = getPlayerElement();

@@ -76,10 +76,13 @@ export function ThemeControls() {
   const settings = useSuperMusicStore((s) => s.settings);
   const theme = settings.theme;
   const updateTheme = useSuperMusicStore((s) => s.updateTheme);
+  const updateStage = useSuperMusicStore((s) => s.updateStage);
   const applyPerformanceProfile = useSuperMusicStore(
     (s) => s.applyPerformanceProfile
   );
   const activeProfile = detectPerformanceProfile(settings);
+  const coverBounceEnabled =
+    theme.beatReactive || settings.stage.artworkBeatBounce;
 
   return (
     <div className="space-y-3">
@@ -204,12 +207,15 @@ export function ThemeControls() {
 
       <SettingRow
         title="Bounce Cover to the Beat"
-        subtitle="Album art pulses gently with the music"
+        subtitle="Pulse album art on player & lyrics stage (keeps blur & HD)"
         right={
           <ToggleSwitch
             label="Bounce Cover to the Beat"
-            checked={theme.beatReactive}
-            onChange={(beatReactive) => updateTheme({ beatReactive })}
+            checked={coverBounceEnabled}
+            onChange={(enabled) => {
+              updateTheme({ beatReactive: enabled });
+              updateStage({ artworkBeatBounce: enabled });
+            }}
           />
         }
       />

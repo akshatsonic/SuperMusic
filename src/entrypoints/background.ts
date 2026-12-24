@@ -372,7 +372,7 @@ async function checkForAppUpdate(force = false): Promise<UpdateInfo | null> {
   if (updateCheckInFlight) return updateCheckInFlight;
 
   const task = (async (): Promise<UpdateInfo | null> => {
-    const currentVersion = chrome.runtime?.getManifest?.()?.version ?? '2.5.2';
+    const currentVersion = chrome.runtime?.getManifest?.()?.version ?? '2.5.3';
     const stored = await chrome.storage.local
       .get([STORAGE_KEYS.UPDATE_INFO])
       .catch(() => ({} as Record<string, unknown>));

@@ -67,7 +67,7 @@ export function StageBackgroundCanvas({
     let lastCanvasDrawMs = 0;
     let phase = 0;
     let lastShockwaveMs = 0;
-    let tiltSign = 1;
+    let smoothScale = 1;
     let beatHeat: BeatHeatState = { ...INITIAL_BEAT_HEAT };
     let freqData = new Uint8Array(new ArrayBuffer(512));
     let timeData = new Uint8Array(new ArrayBuffer(1024));
@@ -187,7 +187,6 @@ export function StageBackgroundCanvas({
         nowMs - lastShockwaveMs > 180
       ) {
         lastShockwaveMs = nowMs;
-        tiltSign = -tiltSign;
         const W = rawW;
         const H = rawH;
         shockwaves.push({
@@ -203,14 +202,20 @@ export function StageBackgroundCanvas({
 
       const artWrapEl = artWrapRef.current;
       const bgArtEl = bgArtRef.current;
-      const pulse = stg.artworkBeatBounce ? shift.scalePulse : 1;
-      const tilt = stg.artworkBeatBounce ? shift.tiltDeg * tiltSign : 0;
+      const targetScale = stg.artworkBeatBounce ? shift.scalePulse : 1;
+      // Smooth rate-independent follower so 30 fps (Balanced) and 60 fps (High) feel equally fluid
+      const scaleRate = targetScale > smoothScale ? 18 : 7.5;
+      const scaleAlpha = 1 - Math.exp(-dtSec * scaleRate);
+      smoothScale = stg.artworkBeatBounce
+        ? smoothScale + (targetScale - smoothScale) * scaleAlpha
+        : 1;
+      const pulse = Math.abs(smoothScale - 1) < 0.0004 ? 1 : smoothScale;
 
       // Scope fast GPU compositor-only transform variables strictly to the artwork & bg nodes
       // (never on the root .sm-stage container, avoiding 60fps style recalcs across 500+ lyric spans)
       if (artWrapEl) {
         artWrapEl.style.setProperty('--sm-beat-scale', pulse.toFixed(4));
-        artWrapEl.style.setProperty('--sm-beat-tilt', `${tilt.toFixed(2)}deg`);
+        artWrapEl.style.setProperty('--sm-beat-tilt', '0deg');
         artWrapEl.style.setProperty(
           '--sm-beat-glow-alpha',
           shift.glowAlpha.toFixed(3)

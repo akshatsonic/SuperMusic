@@ -8,6 +8,10 @@ export interface BeatHeatState {
   thump: number;
   heat: number;
   peak: number;
+  /** Accumulated frame time (sec) for refractory beat gating */
+  timeSec?: number;
+  /** Timestamp (sec) of the last accepted kick transient */
+  lastBeatAtSec?: number;
 }
 
 export const INITIAL_BEAT_HEAT: BeatHeatState = {
@@ -20,7 +24,12 @@ export const INITIAL_BEAT_HEAT: BeatHeatState = {
   thump: 0,
   heat: 0,
   peak: 0,
+  timeSec: 0,
+  lastBeatAtSec: -10,
 };
+
+/** Minimum spacing between distinct kick impulses (~272 BPM max) to prevent jitter */
+const BEAT_REFRACTORY_SEC = 0.22;
 
 function avgBand(
   freqData: Uint8Array,
@@ -53,8 +62,9 @@ function computeTimeDomainPeak(timeDomainData?: Uint8Array): number {
 }
 
 /**
- * Computes fast-transient kick "beat" punch (0..1), visceral 808 "thump" (0..1),
- * and sustained spectral "heat" (0..1) using spectral flux + adaptive onset + time-domain RMS.
+ * Computes uniform kick-drum "beat" punch (0..1), smooth 808 "thump" (0..1),
+ * and sustained spectral "heat" (0..1) using DC-excluded low-end bins,
+ * adaptive baseline onset, bass spectral flux, and a refractory cooldown gate.
  */
 export function analyzeAudioFrame(
   freqData: Uint8Array,
@@ -65,20 +75,20 @@ export function analyzeAudioFrame(
 ): BeatHeatState {
   if (freqData.length === 0) return prev;
   const clampedDt = Math.max(0.001, Math.min(0.1, dtSec));
+  const timeSec = (prev.timeSec ?? 0) + clampedDt;
+  let lastBeatAtSec = prev.lastBeatAtSec ?? -10;
   const nyquist = Math.max(8000, sampleRate / 2);
   const hzPerBin = nyquist / freqData.length;
 
-  const subBass = avgBand(
-    freqData,
-    Math.floor(25 / hzPerBin),
-    Math.ceil(110 / hzPerBin)
-  );
-  const punchBass = avgBand(
-    freqData,
-    Math.floor(110 / hzPerBin),
-    Math.ceil(210 / hzPerBin)
-  );
-  const bass = subBass * 0.68 + punchBass * 0.32;
+  // Skip bin 0 (DC offset / sub-audible rumble) and tighten upper range away from vocals/snare
+  const subFrom = Math.max(1, Math.floor(40 / hzPerBin));
+  const subTo = Math.max(subFrom, Math.ceil(100 / hzPerBin));
+  const punchFrom = Math.max(subTo, Math.floor(100 / hzPerBin));
+  const punchTo = Math.max(punchFrom, Math.ceil(165 / hzPerBin));
+
+  const subBass = avgBand(freqData, subFrom, subTo);
+  const punchBass = avgBand(freqData, punchFrom, punchTo);
+  const bass = subBass * 0.72 + punchBass * 0.28;
 
   const mid = avgBand(
     freqData,
@@ -91,29 +101,42 @@ export function analyzeAudioFrame(
     Math.ceil(12000 / hzPerBin)
   );
 
-  // Rolling baseline adapts smoothly so drops and loud choruses both register kicks
-  const avgAlpha = 1 - Math.exp(-clampedDt * 2.6);
-  const bassAvg = Math.max(0.04, prev.bassAvg * (1 - avgAlpha) + bass * avgAlpha);
+  // Rolling baseline adapts smoothly so drops and loud choruses both register kicks cleanly
+  const avgAlpha = 1 - Math.exp(-clampedDt * 2.2);
+  const bassAvg = Math.max(0.05, prev.bassAvg * (1 - avgAlpha) + bass * avgAlpha);
 
-  const delta = bass - bassAvg * 1.07;
+  // Require real bass energy above baseline + suppress broadband hi-hat/vocal false triggers
+  const delta = bass - bassAvg * 1.12;
   const onset =
-    delta > 0 ? Math.min(1, delta / Math.max(0.11, bassAvg * 0.68)) : 0;
+    delta > 0 ? Math.min(1, delta / Math.max(0.12, bassAvg * 0.65)) : 0;
 
-  // Spectral flux detects sharp kick drum attacks even in compressed mixes
-  const flux = Math.max(0, bass - prev.prevBass) * 4.6;
+  // Normalize bass flux across frame rates (30fps vs 60fps) so kick detection stays uniform
+  const dtScale = Math.max(0.5, Math.min(2.0, (1 / 60) / clampedDt));
+  const bassFlux = Math.max(0, bass - prev.prevBass) * 3.4 * dtScale;
   const peak = computeTimeDomainPeak(timeDomainData);
-  const peakSpike = Math.max(0, peak - prev.peak) * 2.2;
 
-  const beatInstant = Math.min(1, Math.max(onset, flux, peakSpike));
-  const beatDecay = Math.exp(-clampedDt * 9.5);
-  const beat = Math.max(beatInstant, prev.beat * beatDecay);
+  const rawKick = Math.min(1, Math.max(onset, bassFlux));
+  const canRetrigger = timeSec - lastBeatAtSec >= BEAT_REFRACTORY_SEC;
+  const beatDecay = Math.exp(-clampedDt * 7.8);
+  let beat = prev.beat * beatDecay;
 
-  // Visceral 808 weight combining transient beat + sustained sub-bass rumble
+  if (rawKick > 0.22 && (canRetrigger || rawKick > prev.beat + 0.18)) {
+    const gated = Math.max(rawKick, beat);
+    // Smooth fast attack avoids jagged single-frame snaps while staying punchy on kick hits
+    const attackAlpha = 1 - Math.exp(-clampedDt * 52);
+    beat = Math.max(beat, prev.beat + (gated - prev.beat) * attackAlpha);
+    if (canRetrigger && rawKick > 0.34) {
+      lastBeatAtSec = timeSec;
+    }
+  }
+  beat = Math.max(0, Math.min(1, beat));
+
+  // Smooth musical 808 weight combining gated kick transient + gentle sustained sub-bass
   const thumpTarget = Math.min(
     1,
-    beat * 0.72 + Math.pow(bass, 1.55) * 0.65
+    beat * 0.78 + Math.pow(Math.max(0, bass - bassAvg * 0.55), 1.35) * 0.52
   );
-  const thumpRate = thumpTarget > prev.thump ? 26 : 5.5;
+  const thumpRate = thumpTarget > prev.thump ? 16 : 6.0;
   const thumpAlpha = 1 - Math.exp(-clampedDt * thumpRate);
   const thump = Math.max(
     0,
@@ -139,6 +162,8 @@ export function analyzeAudioFrame(
     thump,
     heat,
     peak,
+    timeSec,
+    lastBeatAtSec,
   };
 }
 
@@ -172,12 +197,14 @@ export function computeHeatShift(
   const lightBoost = hNorm * 0.13 + bNorm * 0.16;
   const speedMult = 1 + hNorm * 2.4 + bNorm * 1.1;
 
-  const scalePulse = 1 + Math.min(0.14, tNorm * 0.075 + bNorm * 0.035);
-  const tiltDeg = beat * beatReactivity > 0.55 ? (beat * beatReactivity - 0.55) * 2.4 : 0;
+  // Uniform, symmetrical centered pulse (zero crooked tilt-snap twitching)
+  const pulseEnergy = Math.min(1.8, tNorm * 0.65 + bNorm * 0.35);
+  const scalePulse = 1 + Math.min(0.085, pulseEnergy * 0.048);
+  const tiltDeg = 0;
   const glowSpreadPx = 42 + tNorm * 78 + bNorm * 45;
   const glowAlpha = Math.min(0.95, 0.25 + tNorm * 0.48 + hNorm * 0.2);
 
-  const bgScale = 1.1 + tNorm * 0.11 + bNorm * 0.05 + hNorm * 0.05;
+  const bgScale = 1.1 + tNorm * 0.09 + bNorm * 0.04 + hNorm * 0.05;
   const bgBrightness = 0.42 + bNorm * 0.34 + hNorm * 0.24;
   const bgSaturate = 1.35 + hNorm * 0.9 + bNorm * 0.55;
 

@@ -45,7 +45,32 @@ describe('beatHeatAnalyzer', () => {
     expect(decayed.beat).toBeGreaterThan(0);
   });
 
-  it('ramps spectral heat and drives high-energy artwork/background pulse', () => {
+  it('ignores broadband high-frequency/vocal spikes without a real bass kick', () => {
+    const vocalHiHat = new Uint8Array(512);
+    // Energy strictly above kick band (500Hz - 10kHz)
+    for (let i = 15; i <= 220; i++) {
+      vocalHiHat[i] = 230;
+    }
+    const loudTd = new Uint8Array(1024).fill(230);
+
+    const state = analyzeAudioFrame(
+      vocalHiHat,
+      48000,
+      INITIAL_BEAT_HEAT,
+      0.033,
+      loudTd
+    );
+    expect(state.beat).toBeLessThan(0.05);
+  });
+
+  it('keeps beat pulse symmetrical with zero crooked tilt twitching', () => {
+    const shift = computeHeatShift(260, 0.8, 0.95, 0.9, 1.2, 1.2);
+    expect(shift.tiltDeg).toBe(0);
+    expect(shift.scalePulse).toBeGreaterThan(1.0);
+    expect(shift.scalePulse).toBeLessThanOrEqual(1.085);
+  });
+
+  it('ramps spectral heat and drives smooth artwork/background pulse', () => {
     const loud = new Uint8Array(512).fill(210);
     const loudTd = new Uint8Array(1024).fill(220);
     let state = { ...INITIAL_BEAT_HEAT };
@@ -61,7 +86,8 @@ describe('beatHeatAnalyzer', () => {
     expect(hotShift.speedMult).toBeGreaterThan(calmShift.speedMult);
     expect(hotShift.chromaBoost).toBeGreaterThan(calmShift.chromaBoost);
     expect(hotShift.scalePulse).toBeGreaterThan(1.04);
-    expect(hotShift.bgScale).toBeGreaterThan(1.15);
+    expect(hotShift.tiltDeg).toBe(0);
+    expect(hotShift.bgScale).toBeGreaterThan(1.12);
     expect(hotShift.glowSpreadPx).toBeGreaterThan(70);
   });
 });
