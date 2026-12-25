@@ -29,6 +29,7 @@ import {
 import { useSuperMusicStore } from '../../shared/store';
 import {
   executePlayerCommand,
+  getPlaybackTiming,
   getPlaybackVolume,
   getVideoElement,
   seekVideo,
@@ -620,12 +621,9 @@ export function DocumentPipPortal() {
     const sync = () => {
       const video = getVideoElement();
       if (video) {
-        const nextTime = Number.isFinite(video.currentTime)
-          ? Math.floor(video.currentTime)
-          : 0;
-        const nextDur = Number.isFinite(video.duration)
-          ? Math.floor(video.duration)
-          : 0;
+        const timing = getPlaybackTiming(video);
+        const nextTime = Math.floor(timing.currentTime);
+        const nextDur = Math.floor(timing.duration);
         const nextVol = Math.round((video.muted ? 0 : video.volume) * 100);
         setLiveTime((prev) => (prev === nextTime ? prev : nextTime));
         setDuration((prev) => (prev === nextDur ? prev : nextDur));

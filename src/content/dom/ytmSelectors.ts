@@ -215,11 +215,158 @@ export function getPlaybackVolume(): number {
   return Math.round(Math.max(0, Math.min(1, video.volume)) * 100);
 }
 
+export interface PlaybackTiming {
+  currentTime: number;
+  duration: number;
+  offset: number;
+}
+
+export function parseClockSeconds(text: string | null | undefined): number | null {
+  if (!text) return null;
+  const parts = text.trim().split(':').map((p) => Number(p.trim()));
+  if (parts.length < 2 || parts.length > 3 || parts.some((n) => !Number.isFinite(n) || n < 0)) {
+    return null;
+  }
+  if (parts.length === 2) {
+    return parts[0]! * 60 + parts[1]!;
+  }
+  return parts[0]! * 3600 + parts[1]! * 60 + parts[2]!;
+}
+
+/**
+ * Computes track-relative currentTime, duration, and MSE timeline offset.
+ * During gapless autoplay in YouTube Music, the underlying <video> element can
+ * accumulate MSE timestamp offsets across tracks while ytmusic-player-bar
+ * reports the current track's own progress and duration.
+ */
+export function computePlaybackTiming(params: {
+  rawTime: number;
+  rawDuration: number;
+  barTime: number | null;
+  barDuration: number | null;
+}): PlaybackTiming {
+  const rawTime =
+    Number.isFinite(params.rawTime) && params.rawTime >= 0 ? params.rawTime : 0;
+  const rawDuration =
+    Number.isFinite(params.rawDuration) && params.rawDuration > 0
+      ? params.rawDuration
+      : 0;
+  const barTime =
+    params.barTime !== null && Number.isFinite(params.barTime) && params.barTime >= 0
+      ? params.barTime
+      : null;
+  const barDuration =
+    params.barDuration !== null &&
+    Number.isFinite(params.barDuration) &&
+    params.barDuration > 0
+      ? params.barDuration
+      : null;
+
+  const isMseCumulative =
+    barDuration !== null &&
+    (rawDuration - barDuration > 2 || rawTime - barDuration > 2);
+  const isStaleTransition =
+    barDuration !== null &&
+    rawDuration < barDuration - 2 &&
+    barTime !== null &&
+    barTime < 3 &&
+    rawTime - barTime > 2;
+
+  if (barDuration !== null && (isMseCumulative || isStaleTransition)) {
+    const offsetFromDur =
+      rawDuration >= barDuration ? rawDuration - barDuration : null;
+    const offsetFromNow =
+      barTime !== null && rawTime >= barTime ? rawTime - barTime : null;
+
+    let offset: number | null = null;
+    if (offsetFromDur !== null && rawTime <= rawDuration + 1) {
+      offset = offsetFromDur;
+    } else if (offsetFromNow !== null) {
+      offset = offsetFromNow;
+    } else if (offsetFromDur !== null && rawTime >= offsetFromDur - 1.5) {
+      offset = offsetFromDur;
+    }
+
+    if (offset !== null) {
+      const currentTime = Math.max(0, Math.min(barDuration, rawTime - offset));
+      return { currentTime, duration: barDuration, offset };
+    }
+
+    return {
+      currentTime: barTime !== null ? Math.min(barDuration, barTime) : 0,
+      duration: barDuration,
+      offset: 0,
+    };
+  }
+
+  const duration = rawDuration > 0 ? rawDuration : (barDuration ?? 0);
+  const currentTime = duration > 0 ? Math.min(duration, rawTime) : rawTime;
+  return { currentTime, duration, offset: 0 };
+}
+
+function readPlayerBarProgress(): { barTime: number | null; barDuration: number | null } {
+  const slider = document.querySelector<
+    HTMLElement & { value?: number; max?: number }
+  >('ytmusic-player-bar #progress-bar');
+
+  let barTime: number | null = null;
+  let barDuration: number | null = null;
+
+  if (slider) {
+    const maxAttr = Number(slider.getAttribute('aria-valuemax'));
+    const maxProp = typeof slider.max === 'number' ? slider.max : NaN;
+    if (Number.isFinite(maxAttr) && maxAttr > 0) {
+      barDuration = maxAttr;
+    } else if (Number.isFinite(maxProp) && maxProp > 0) {
+      barDuration = maxProp;
+    }
+
+    const nowAttr = Number(slider.getAttribute('aria-valuenow'));
+    const nowProp = typeof slider.value === 'number' ? slider.value : NaN;
+    if (Number.isFinite(nowAttr) && nowAttr >= 0) {
+      barTime = nowAttr;
+    } else if (Number.isFinite(nowProp) && nowProp >= 0) {
+      barTime = nowProp;
+    }
+  }
+
+  if (barDuration === null || barTime === null) {
+    const timeInfo = document.querySelector<HTMLElement>(
+      'ytmusic-player-bar .time-info'
+    )?.textContent;
+    if (timeInfo && timeInfo.includes('/')) {
+      const [curStr, durStr] = timeInfo.split('/');
+      if (barTime === null) barTime = parseClockSeconds(curStr);
+      if (barDuration === null) barDuration = parseClockSeconds(durStr);
+    }
+  }
+
+  return { barTime, barDuration };
+}
+
+export function getPlaybackTiming(
+  videoArg?: HTMLVideoElement | null
+): PlaybackTiming {
+  const video = videoArg ?? getVideoElement();
+  if (!video) {
+    return { currentTime: 0, duration: 0, offset: 0 };
+  }
+  const { barTime, barDuration } = readPlayerBarProgress();
+  return computePlaybackTiming({
+    rawTime: video.currentTime,
+    rawDuration: video.duration,
+    barTime,
+    barDuration,
+  });
+}
+
 export function seekVideo(seconds: number): void {
   const video = getVideoElement();
   if (!video || !Number.isFinite(seconds)) return;
-  const max = Number.isFinite(video.duration) ? video.duration : seconds;
-  video.currentTime = Math.max(0, Math.min(max, seconds));
+  const { duration, offset } = getPlaybackTiming(video);
+  const max = duration > 0 ? duration : seconds;
+  const clamped = Math.max(0, Math.min(max, seconds));
+  video.currentTime = offset + clamped;
 }
 
 function extractVideoIdFromUrl(rawUrl: string | null | undefined): string | null {
@@ -433,14 +580,17 @@ export function executePlayerCommand(
       break;
     }
     case 'rewind': {
-      if (video && Number.isFinite(video.currentTime)) {
-        video.currentTime = Math.max(0, video.currentTime - 10);
+      if (video) {
+        const { currentTime } = getPlaybackTiming(video);
+        seekVideo(Math.max(0, currentTime - 10));
       }
       break;
     }
     case 'forward': {
-      if (video && Number.isFinite(video.duration)) {
-        video.currentTime = Math.min(video.duration, video.currentTime + 10);
+      if (video) {
+        const { currentTime, duration } = getPlaybackTiming(video);
+        const target = duration > 0 ? Math.min(duration, currentTime + 10) : currentTime + 10;
+        seekVideo(target);
       }
       break;
     }

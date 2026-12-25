@@ -20,6 +20,7 @@ import { EQ_BAND_FREQUENCIES } from '../../shared/defaults';
 import { useSuperMusicStore } from '../../shared/store';
 import {
   executePlayerCommand,
+  getPlaybackTiming,
   getVideoElement,
   isAdPlaying,
   isRepeatOneActive,
@@ -634,6 +635,8 @@ export class AudioEngine {
 
     const adActive = isAdPlaying();
 
+    const { currentTime, duration } = getPlaybackTiming(video);
+
     // Auto-trigger DJ Mashup Crossfade right before the track ends so Song A's
     // outro tail overlaps seamlessly right across Song B's rising intro!
     if (
@@ -641,17 +644,16 @@ export class AudioEngine {
       !video.paused &&
       !video.ended &&
       !adActive &&
-      Number.isFinite(video.duration) &&
-      Number.isFinite(video.currentTime)
+      duration > 0
     ) {
       const sleepEndOfTrack =
         state.settings.utilities.sleepTimer.active &&
         state.settings.utilities.sleepTimer.mode === 'end-of-track';
       const leadSec = computeMashupTriggerLeadSec(
-        video.duration,
+        duration,
         fadeDurationSec
       );
-      const remaining = video.duration - video.currentTime;
+      const remaining = duration - currentTime;
       const trackKey = `${state.nowPlaying.title}::${state.nowPlaying.artist}`;
 
       if (
@@ -689,12 +691,12 @@ export class AudioEngine {
     let targetGain: number;
     if (video.ended) {
       targetGain = 0.001;
-    } else if (video.paused && video.currentTime <= 0.1) {
+    } else if (video.paused && currentTime <= 0.1) {
       targetGain = 0.001;
     } else {
       targetGain = computeTrackFadeGain({
-        currentTime: video.currentTime,
-        duration: video.duration,
+        currentTime,
+        duration,
         fadeDurationSec,
         enabled: fadeEnabled,
         isAd: adActive,

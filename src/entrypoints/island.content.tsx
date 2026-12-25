@@ -563,7 +563,7 @@ function HyperIslandApp({ host }: { host: HTMLElement }) {
       }
     };
 
-    chrome.storage.onChanged.addListener(onChanged);
+    chrome.storage?.onChanged?.addListener(onChanged);
 
     const verifyLiveSession = () => {
       if (typeof chrome === 'undefined' || !chrome.runtime?.id) {
@@ -601,7 +601,7 @@ function HyperIslandApp({ host }: { host: HTMLElement }) {
     window.addEventListener('focus', onFocus);
 
     return () => {
-      chrome.storage.onChanged.removeListener(onChanged);
+      chrome.storage?.onChanged?.removeListener(onChanged);
       document.removeEventListener('visibilitychange', onTabVisible);
       window.removeEventListener('focus', onFocus);
       if (hoverTimerRef.current !== null) {
@@ -1012,6 +1012,11 @@ function HyperIslandApp({ host }: { host: HTMLElement }) {
                   );
                   const targetSec = Math.round(ratio * nowPlaying.duration);
                   setDisplayTime(targetSec);
+                  setNowPlaying((prev) => ({
+                    ...prev,
+                    currentTime: targetSec,
+                    updatedAt: Date.now(),
+                  }));
                   sendCommand('seek', targetSec);
                 }}
               >
