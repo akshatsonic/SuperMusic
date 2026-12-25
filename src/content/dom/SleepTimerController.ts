@@ -1,5 +1,5 @@
 import { useSuperMusicStore } from '../../shared/store';
-import { getVideoElement } from './ytmSelectors';
+import { getPlaybackTiming, getVideoElement } from './ytmSelectors';
 
 export class SleepTimerController {
   private intervalId: number | null = null;
@@ -66,13 +66,11 @@ export class SleepTimerController {
     const video = getVideoElement();
 
     if (timer.mode === 'end-of-track') {
-      if (
-        video &&
-        Number.isFinite(video.duration) &&
-        video.duration > 1 &&
-        video.currentTime >= video.duration - 0.6
-      ) {
-        this.triggerPauseAndReset();
+      if (video) {
+        const { currentTime, duration } = getPlaybackTiming(video);
+        if (duration > 1 && currentTime >= duration - 0.6) {
+          this.triggerPauseAndReset();
+        }
       }
       return;
     }

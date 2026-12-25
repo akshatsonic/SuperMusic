@@ -3,6 +3,7 @@ import { oklchToCss, upgradeArtworkUrl } from '../../lib/color/oklch';
 import { sendRuntimeMessage, useSuperMusicStore } from '../../shared/store';
 import {
   getIsLiked,
+  getPlaybackTiming,
   getPlayerBarImg,
   getPlayerElement,
   getSongImage,
@@ -170,33 +171,36 @@ export class MediaSync {
     const video = getVideoElement();
     if (!video) return;
 
-    const currentTime = Number.isFinite(video.currentTime)
-      ? Math.floor(video.currentTime)
-      : 0;
-    const duration = Number.isFinite(video.duration)
-      ? Math.floor(video.duration)
-      : 0;
+    const timing = getPlaybackTiming(video);
+    const currentTime = Math.floor(timing.currentTime);
+    const duration = Math.floor(timing.duration);
     const isPlaying = !video.paused && !video.ended;
     const isLiked = getIsLiked();
 
     const store = useSuperMusicStore.getState();
     const prev = store.nowPlaying;
+    const durationChanged = prev.duration !== duration;
     if (
       prev.isPlaying !== isPlaying ||
       prev.isLiked !== isLiked ||
       Math.abs(prev.currentTime - currentTime) >= 1 ||
-      prev.duration !== duration ||
+      durationChanged ||
       forcePersist
     ) {
       store.setNowPlaying(
         { isPlaying, isLiked, currentTime, duration },
-        forcePersist || prev.isPlaying !== isPlaying || prev.isLiked !== isLiked
+        forcePersist ||
+          prev.isPlaying !== isPlaying ||
+          prev.isLiked !== isLiked ||
+          durationChanged
       );
     }
 
     if (
       (isPlaying && Date.now() - this.lastIslandBridgePush > 4000) ||
-      (prev.isPlaying !== isPlaying && prev.title && prev.title.toLowerCase() !== 'ready for music')
+      ((prev.isPlaying !== isPlaying || durationChanged) &&
+        prev.title &&
+        prev.title.toLowerCase() !== 'ready for music')
     ) {
       this.lastIslandBridgePush = Date.now();
       void sendRuntimeMessage({
@@ -241,6 +245,7 @@ export class MediaSync {
       ? upgradeArtworkUrl(validArtwork, 1200)
       : '';
     const video = getVideoElement();
+    const timing = video ? getPlaybackTiming(video) : null;
 
     const store = useSuperMusicStore.getState();
     if (title || validArtwork) {
@@ -252,14 +257,8 @@ export class MediaSync {
         hiResArtworkUrl: hiResArtwork || store.nowPlaying.hiResArtworkUrl,
         isPlaying: video ? !video.paused && !video.ended : false,
         isLiked: getIsLiked(),
-        currentTime:
-          video && Number.isFinite(video.currentTime)
-            ? Math.floor(video.currentTime)
-            : 0,
-        duration:
-          video && Number.isFinite(video.duration)
-            ? Math.floor(video.duration)
-            : 0,
+        currentTime: timing ? Math.floor(timing.currentTime) : 0,
+        duration: timing ? Math.floor(timing.duration) : 0,
         videoId: getVideoIdFromPage(),
       });
     }

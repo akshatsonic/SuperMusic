@@ -4,6 +4,7 @@ import { useSuperMusicStore } from '../../shared/store';
 import { playQueueItemAt, readYtmQueue } from './QueueReader';
 import {
   YTM_SELECTORS,
+  getPlaybackTiming,
   getVideoElement,
   isAdPlaying,
   isRepeatOneActive,
@@ -147,11 +148,13 @@ export class TrueShuffleController {
       if (now - this.lastJumpAt < 3000) return;
 
       const video = getVideoElement();
-      if (!video || !Number.isFinite(video.duration) || video.duration < 8) {
+      if (!video) return;
+      const { currentTime, duration } = getPlaybackTiming(video);
+      if (duration < 8) {
         return;
       }
 
-      const remaining = video.duration - video.currentTime;
+      const remaining = duration - currentTime;
       if (
         (video.ended || (!video.paused && remaining <= 0.55)) &&
         remaining >= -0.5

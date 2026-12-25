@@ -40,6 +40,7 @@ import type { LyricsData, QueueItem } from '../../shared/types';
 import { playQueueItemAt, readYtmQueue } from '../dom/QueueReader';
 import {
   executePlayerCommand,
+  getPlaybackTiming,
   getPlaybackVolume,
   getVideoElement,
   isAdPlaying,
@@ -738,12 +739,7 @@ export function MaximizedStage() {
       endedRef.current = true;
       cancelScrollSpring();
       if (boundVideo) {
-        const t = Number.isFinite(boundVideo.currentTime)
-          ? boundVideo.currentTime
-          : 0;
-        const d = Number.isFinite(boundVideo.duration)
-          ? boundVideo.duration
-          : 0;
+        const { currentTime: t, duration: d } = getPlaybackTiming(boundVideo);
         const v = Math.round((boundVideo.muted ? 0 : boundVideo.volume) * 100);
         pushUiClock(t, d, v, true);
       }
@@ -765,12 +761,7 @@ export function MaximizedStage() {
       transitionGuardRef.current.active = false;
       if (boundVideo) {
         endedRef.current = Boolean(boundVideo.ended);
-        const t = Number.isFinite(boundVideo.currentTime)
-          ? boundVideo.currentTime
-          : 0;
-        const d = Number.isFinite(boundVideo.duration)
-          ? boundVideo.duration
-          : 0;
+        const { currentTime: t, duration: d } = getPlaybackTiming(boundVideo);
         const v = Math.round((boundVideo.muted ? 0 : boundVideo.volume) * 100);
         pushUiClock(t, d, v, true);
       }
@@ -779,12 +770,7 @@ export function MaximizedStage() {
     const onPlayStateOrVol = () => {
       if (boundVideo) {
         endedRef.current = Boolean(boundVideo.ended);
-        const t = Number.isFinite(boundVideo.currentTime)
-          ? boundVideo.currentTime
-          : 0;
-        const d = Number.isFinite(boundVideo.duration)
-          ? boundVideo.duration
-          : 0;
+        const { currentTime: t, duration: d } = getPlaybackTiming(boundVideo);
         const v = Math.round((boundVideo.muted ? 0 : boundVideo.volume) * 100);
         pushUiClock(t, d, v, true);
       }
@@ -822,12 +808,8 @@ export function MaximizedStage() {
     const tick = () => {
       bindVideoIfNeeded();
       if (boundVideo && !document.hidden) {
-        const rawTime = Number.isFinite(boundVideo.currentTime)
-          ? boundVideo.currentTime
-          : 0;
-        const rawDur = Number.isFinite(boundVideo.duration)
-          ? boundVideo.duration
-          : 0;
+        const { currentTime: rawTime, duration: rawDur } =
+          getPlaybackTiming(boundVideo);
         const vol = Math.round(
           (boundVideo.muted ? 0 : boundVideo.volume) * 100
         );
