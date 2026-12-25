@@ -1012,6 +1012,11 @@ function HyperIslandApp({ host }: { host: HTMLElement }) {
                   );
                   const targetSec = Math.round(ratio * nowPlaying.duration);
                   setDisplayTime(targetSec);
+                  setNowPlaying((prev) => ({
+                    ...prev,
+                    currentTime: targetSec,
+                    updatedAt: Date.now(),
+                  }));
                   sendCommand('seek', targetSec);
                 }}
               >

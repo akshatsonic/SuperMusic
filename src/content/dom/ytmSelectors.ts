@@ -262,26 +262,29 @@ export function computePlaybackTiming(params: {
       ? params.barDuration
       : null;
 
-  if (
+  const isMseCumulative =
     barDuration !== null &&
-    (rawDuration - barDuration > 2 ||
-      rawTime - barDuration > 2 ||
-      (barTime !== null && rawTime - barTime > 2))
-  ) {
-    const offsetFromDur = rawDuration >= barDuration ? rawDuration - barDuration : null;
+    (rawDuration - barDuration > 2 || rawTime - barDuration > 2);
+  const isStaleTransition =
+    barDuration !== null &&
+    rawDuration < barDuration - 2 &&
+    barTime !== null &&
+    barTime < 3 &&
+    rawTime - barTime > 2;
+
+  if (barDuration !== null && (isMseCumulative || isStaleTransition)) {
+    const offsetFromDur =
+      rawDuration >= barDuration ? rawDuration - barDuration : null;
     const offsetFromNow =
       barTime !== null && rawTime >= barTime ? rawTime - barTime : null;
 
     let offset: number | null = null;
-    if (offsetFromDur !== null && offsetFromNow !== null) {
-      offset =
-        Math.abs(offsetFromDur - offsetFromNow) <= 2.5
-          ? offsetFromDur
-          : offsetFromNow;
-    } else if (offsetFromDur !== null && rawTime >= offsetFromDur - 1.5) {
+    if (offsetFromDur !== null && rawTime <= rawDuration + 1) {
       offset = offsetFromDur;
     } else if (offsetFromNow !== null) {
       offset = offsetFromNow;
+    } else if (offsetFromDur !== null && rawTime >= offsetFromDur - 1.5) {
+      offset = offsetFromDur;
     }
 
     if (offset !== null) {

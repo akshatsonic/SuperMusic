@@ -62,6 +62,30 @@ describe('computePlaybackTiming', () => {
     expect(res.duration).toBe(204);
   });
 
+  it('preserves user seek target even before player bar aria-valuenow catches up', () => {
+    // Non-MSE seek from 7s to 105s while barTime is still 7
+    const normalSeek = computePlaybackTiming({
+      rawTime: 105,
+      rawDuration: 194,
+      barTime: 7,
+      barDuration: 194,
+    });
+    expect(normalSeek.offset).toBe(0);
+    expect(normalSeek.currentTime).toBe(105);
+    expect(normalSeek.duration).toBe(194);
+
+    // MSE seek from 7s to 105s (offset 500s) while barTime is still 7
+    const mseSeek = computePlaybackTiming({
+      rawTime: 605,
+      rawDuration: 694,
+      barTime: 7,
+      barDuration: 194,
+    });
+    expect(mseSeek.offset).toBe(500);
+    expect(mseSeek.currentTime).toBe(105);
+    expect(mseSeek.duration).toBe(194);
+  });
+
   it('falls back to raw video timing when player bar is unavailable', () => {
     const res = computePlaybackTiming({
       rawTime: 12.5,
