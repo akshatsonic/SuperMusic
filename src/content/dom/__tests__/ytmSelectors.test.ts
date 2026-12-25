@@ -49,6 +49,19 @@ describe('computePlaybackTiming', () => {
     expect(res.duration).toBe(228);
   });
 
+  it('handles autoplay transition when new track is longer than previous rawTime', () => {
+    // Previous track ended at 167s (2:47); new track is 204s (3:24) at barTime 0
+    const res = computePlaybackTiming({
+      rawTime: 167,
+      rawDuration: 167,
+      barTime: 0,
+      barDuration: 204,
+    });
+    expect(res.offset).toBeCloseTo(167, 1);
+    expect(res.currentTime).toBe(0);
+    expect(res.duration).toBe(204);
+  });
+
   it('falls back to raw video timing when player bar is unavailable', () => {
     const res = computePlaybackTiming({
       rawTime: 12.5,

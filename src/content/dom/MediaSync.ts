@@ -180,6 +180,7 @@ export class MediaSync {
     const store = useSuperMusicStore.getState();
     const prev = store.nowPlaying;
     const durationChanged = prev.duration !== duration;
+    const timeJumpedBack = currentTime < prev.currentTime - 1;
     if (
       prev.isPlaying !== isPlaying ||
       prev.isLiked !== isLiked ||
@@ -192,13 +193,14 @@ export class MediaSync {
         forcePersist ||
           prev.isPlaying !== isPlaying ||
           prev.isLiked !== isLiked ||
-          durationChanged
+          durationChanged ||
+          timeJumpedBack
       );
     }
 
     if (
       (isPlaying && Date.now() - this.lastIslandBridgePush > 4000) ||
-      ((prev.isPlaying !== isPlaying || durationChanged) &&
+      ((prev.isPlaying !== isPlaying || durationChanged || timeJumpedBack) &&
         prev.title &&
         prev.title.toLowerCase() !== 'ready for music')
     ) {

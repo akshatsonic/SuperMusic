@@ -264,7 +264,9 @@ export function computePlaybackTiming(params: {
 
   if (
     barDuration !== null &&
-    (rawDuration - barDuration > 2 || rawTime - barDuration > 2)
+    (rawDuration - barDuration > 2 ||
+      rawTime - barDuration > 2 ||
+      (barTime !== null && rawTime - barTime > 2))
   ) {
     const offsetFromDur = rawDuration >= barDuration ? rawDuration - barDuration : null;
     const offsetFromNow =
