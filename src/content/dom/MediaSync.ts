@@ -23,6 +23,8 @@ export class MediaSync {
   private lastIslandBridgePush = 0;
   private lastTimeSync = 0;
   private domObserver: MutationObserver | null = null;
+  private observedBarImg: HTMLImageElement | null = null;
+  private observedTitleEl: HTMLElement | null = null;
   private playerStateObserver: MutationObserver | null = null;
   private songImgObserver: MutationObserver | null = null;
   private videoCleanup: (() => void) | null = null;
@@ -90,6 +92,18 @@ export class MediaSync {
 
     const barImg = getPlayerBarImg();
     const titleEl = getTitleElement();
+    if (
+      this.domObserver &&
+      ((this.observedBarImg && !this.observedBarImg.isConnected) ||
+        (this.observedTitleEl && !this.observedTitleEl.isConnected) ||
+        (titleEl && titleEl !== this.observedTitleEl) ||
+        (barImg && barImg !== this.observedBarImg))
+    ) {
+      this.domObserver.disconnect();
+      this.domObserver = null;
+      this.observedBarImg = null;
+      this.observedTitleEl = null;
+    }
     if ((barImg || titleEl) && !this.domObserver) {
       this.domObserver = new MutationObserver(() => {
         if (this.trackDebounceTimer !== null) {
@@ -100,12 +114,14 @@ export class MediaSync {
         }, 180);
       });
       if (barImg) {
+        this.observedBarImg = barImg;
         this.domObserver.observe(barImg, {
           attributes: true,
           attributeFilter: ['src'],
         });
       }
       if (titleEl) {
+        this.observedTitleEl = titleEl;
         this.domObserver.observe(titleEl, {
           attributes: true,
           attributeFilter: ['title'],
@@ -179,6 +195,16 @@ export class MediaSync {
 
     const store = useSuperMusicStore.getState();
     const prev = store.nowPlaying;
+    const liveTitle = getTrackTitleText();
+    const liveVideoId = getVideoIdFromPage();
+    if (
+      (liveTitle && liveTitle !== prev.title) ||
+      (liveVideoId && liveVideoId !== prev.videoId)
+    ) {
+      void this.syncTrack(true);
+      return;
+    }
+
     const durationChanged = prev.duration !== duration;
     const timeJumpedBack = currentTime < prev.currentTime - 1;
     if (
@@ -250,6 +276,11 @@ export class MediaSync {
     const timing = video ? getPlaybackTiming(video) : null;
 
     const store = useSuperMusicStore.getState();
+    const prevNp = store.nowPlaying;
+    const nextVideoId = getVideoIdFromPage();
+    const trackChanged =
+      (Boolean(title) && title !== prevNp.title) ||
+      (Boolean(nextVideoId) && nextVideoId !== prevNp.videoId);
     if (title || validArtwork) {
       store.setNowPlaying({
         title: title || store.nowPlaying.title,
@@ -261,8 +292,15 @@ export class MediaSync {
         isLiked: getIsLiked(),
         currentTime: timing ? Math.floor(timing.currentTime) : 0,
         duration: timing ? Math.floor(timing.duration) : 0,
-        videoId: getVideoIdFromPage(),
+        videoId: nextVideoId,
       });
+      if (trackChanged) {
+        this.lastIslandBridgePush = Date.now();
+        void sendRuntimeMessage({
+          type: 'SYNC_ISLAND_META',
+          nowPlaying: useSuperMusicStore.getState().nowPlaying,
+        });
+      }
     }
 
     if (validArtwork && validArtwork !== this.lastArtworkUrl) {
